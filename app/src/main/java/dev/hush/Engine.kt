@@ -1,0 +1,205 @@
+package dev.hush
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.media.AudioManager
+import android.os.Bundle
+import android.os.PowerManager
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.util.LruCache
+import java.util.Calendar
+import java.util.concurrent.ConcurrentHashMap
+
+/** What Hush reads from a notification. */
+data class NotifInfo(
+    val key: String,
+    val pkg: String,
+    val app: String,
+    val title: String,
+    /** The text as the user sees it (newest message for chats). */
+    val text: String,
+    /** Everything readable, original case (for finding codes). */
+    val raw: String,
+    /** Everything readable, lower case without accents (for matching). */
+    val haystack: String,
+    /** pkg + chat, for "per chat" cooldowns. */
+    val chat: String,
+    val time: Long,
+    val clearable: Boolean,
+    val summary: Boolean,
+    val importance: Int,
+    val hash: Int,
+    val group: String,
+)
+
+object Engine {
+    private const val FLAG_AUTOGROUP_SUMMARY = 0x400
+
+    fun info(ctx: Context, sbn: StatusBarNotification, importance: Int): NotifInfo {
+        val n = sbn.notification
+        val ex = n.extras
+        fun cs(k: String) = ex.getCharSequence(k)?.toString().orEmpty()
+        val title = cs(Notification.EXTRA_TITLE).ifEmpty { cs(Notification.EXTRA_TITLE_BIG) }
+        val text = cs(Notification.EXTRA_TEXT)
+        val big = cs(Notification.EXTRA_BIG_TEXT)
+        val sub = cs(Notification.EXTRA_SUB_TEXT)
+        val conv = cs(Notification.EXTRA_CONVERSATION_TITLE)
+        val lines = ex.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n").orEmpty()
+        val last = lastMessage(ex)
+        val shown = last.ifEmpty { big.ifEmpty { text } }
+        val raw = listOf(title, text, big, sub, conv, lines, last).filter { it.isNotEmpty() }.distinct().joinToString("\n")
+        val chat = n.shortcutId ?: conv.ifEmpty { title }
+        return NotifInfo(
+            key = sbn.key,
+            pkg = sbn.packageName,
+            app = Apps.label(ctx, sbn.packageName),
+            title = title,
+            text = shown,
+            raw = raw,
+            haystack = norm(raw),
+            chat = sbn.packageName + "|" + chat,
+            time = sbn.postTime,
+            clearable = sbn.isClearable,
+            summary = n.flags.has(Notification.FLAG_GROUP_SUMMARY),
+            importance = importance,
+            hash = (title + "\u0000" + shown + "\u0000" + raw).hashCode(),
+            group = n.group.orEmpty(),
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun lastMessage(ex: Bundle): String {
+        val arr = runCatching { ex.getParcelableArray(Notification.EXTRA_MESSAGES) }.getOrNull() ?: return ""
+        val b = arr.lastOrNull() as? Bundle ?: return ""
+        return b.getCharSequence("text")?.toString().orEmpty()
+    }
+
+    fun env(ctx: Context, interruptionFilter: Int): Env {
+        val pm = ctx.getSystemService(PowerManager::class.java)
+        val am = ctx.getSystemService(AudioManager::class.java)
+        val mode = am.mode
+        val inCall = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
+        return Env(
+            now = System.currentTimeMillis(),
+            screenOn = pm.isInteractive,
+            inCall = inCall,
+            dnd = interruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL,
+            ringer = am.ringerMode,
+        )
+    }
+
+    fun matches(rule: Rule, info: NotifInfo, env: Env): Boolean {
+        if (!rule.activeAt(env.now)) return false
+        if (rule.apps.isNotEmpty() && info.pkg !in rule.apps) return false
+        val f = rule.filter
+        if (f != null && !f.matches(info.haystack)) return false
+        return rule.conditions.all { it.holds(env) }
+    }
+
+    /**
+     * Would Android itself have made a sound or vibration for this notification?
+     * Used when Hush has taken over sounds, so it plays them only where Android would have.
+     */
+    fun wouldAlert(sbn: StatusBarNotification, r: NotificationListenerService.Ranking, isUpdate: Boolean): Boolean {
+        val n = sbn.notification
+        if (r.importance < NotificationManager.IMPORTANCE_DEFAULT) return false
+        if (!r.matchesInterruptionFilter()) return false
+        if (isUpdate && n.flags.has(Notification.FLAG_ONLY_ALERT_ONCE)) return false
+        if (n.flags.has(FLAG_AUTOGROUP_SUMMARY)) return false
+        if (sbn.isGroup) {
+            val summary = n.flags.has(Notification.FLAG_GROUP_SUMMARY)
+            if (summary && n.groupAlertBehavior == Notification.GROUP_ALERT_CHILDREN) return false
+            if (!summary && n.groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY) return false
+        }
+        val ch = r.channel ?: return false
+        return ch.sound != null || ch.shouldVibrate()
+    }
+
+    // ---- verification codes ----
+
+    private val CODE_WORDS = Regex(
+        "(?i)(\\w*code\\b|\\botp\\b|\\bverif\\w*|\\bpin\\b|\\btoken\\b|\\bwachtwoord\\b|\\b2fa\\b|\\bpasscode\\b|\\bkod\\w*)"
+    )
+    private val CODE = Regex("(?<![\\d])(\\d{3}[ -]\\d{3}|\\d{4,8})(?![\\d])")
+
+    /** A verification code in the text, or null. Only looks when a word like "code" is there. */
+    fun findCode(text: String): String? {
+        if (!CODE_WORDS.containsMatchIn(text)) return null
+        val found = CODE.findAll(text).map { it.groupValues[1].replace(" ", "").replace("-", "") }.toList()
+        val notYear = found.firstOrNull { !(it.length == 4 && (it.startsWith("19") || it.startsWith("20"))) }
+        return notYear ?: found.firstOrNull()
+    }
+
+    // ---- batches ----
+
+    /** Next delivery time after now, from a list of times of day (minutes after midnight). */
+    fun nextBatch(now: Long, times: List<Int>): Long {
+        val sorted = times.distinct().sorted().ifEmpty { listOf(7 * 60) }
+        val day = startOfDay(now)
+        for (d in 0..1) {
+            for (t in sorted) {
+                val at = dayPlus(day, d) + t * 60_000L
+                if (at > now + 30_000) return at
+            }
+        }
+        return now + 24 * 3_600_000L
+    }
+
+    /** Next delivery for "every N hours", counted from midnight. */
+    fun nextEvery(now: Long, hours: Int): Long {
+        val step = hours.coerceIn(1, 24) * 3_600_000L
+        var t = startOfDay(now)
+        while (t <= now + 30_000) t += step
+        return t
+    }
+
+    fun startOfDay(now: Long): Long = Calendar.getInstance().apply {
+        timeInMillis = now
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    private fun dayPlus(dayStart: Long, days: Int): Long = Calendar.getInstance().apply {
+        timeInMillis = dayStart
+        add(Calendar.DAY_OF_YEAR, days)
+    }.timeInMillis
+}
+
+/** App names and icons, cached. */
+object Apps {
+    private val labels = ConcurrentHashMap<String, String>()
+    private val icons = LruCache<String, Bitmap>(300)
+
+    fun label(ctx: Context, pkg: String): String = labels.getOrPut(pkg) {
+        runCatching {
+            val pm = ctx.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))).toString()
+        }.getOrDefault(pkg)
+    }
+
+    fun icon(ctx: Context, pkg: String, size: Int = 96): Bitmap? {
+        icons.get(pkg)?.let { return it }
+        val bm = runCatching {
+            val d = ctx.packageManager.getApplicationIcon(pkg)
+            val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, size, size)
+            d.draw(Canvas(b))
+            b
+        }.getOrNull() ?: return null
+        icons.put(pkg, bm)
+        return bm
+    }
+
+    /** Apps with a launcher icon. */
+    fun launchable(ctx: Context): List<String> = runCatching {
+        ctx.packageManager.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+            PackageManager.ResolveInfoFlags.of(0),
+        ).map { it.activityInfo.packageName }.distinct()
+    }.getOrDefault(emptyList())
+}

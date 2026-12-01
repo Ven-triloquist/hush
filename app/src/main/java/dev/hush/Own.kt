@@ -1,0 +1,152 @@
+package dev.hush
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Icon
+import android.os.Bundle
+import android.service.notification.StatusBarNotification
+import android.widget.Toast
+
+/**
+ * Hush's own notifications. Android doesn't let one app change another app's notification,
+ * so Secret, Sticky and the snooze button post a copy (with the original's tap action and
+ * buttons) and remove the original. Copies are silent: Hush plays the sound itself if needed.
+ */
+object Own {
+    const val CH_COPIES = "copies"
+    const val CH_INFO = "info"
+    const val TAG_COPY = "copy"
+    const val TAG_INFO = "info"
+    const val EXTRA_KIND = "dev.hush.kind"
+    const val EXTRA_PKG = "dev.hush.pkg"
+
+    fun channels(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CH_COPIES, ctx.getString(R.string.ch_copies), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = ctx.getString(R.string.ch_copies_desc)
+                setSound(null, null)
+                enableVibration(false)
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_INFO, ctx.getString(R.string.ch_info), NotificationManager.IMPORTANCE_LOW).apply {
+                description = ctx.getString(R.string.ch_info_desc)
+            }
+        )
+    }
+
+    fun idFor(key: String): Int = key.hashCode() and 0x7fffffff
+
+    /** Posts the changed copy of a notification. Returns its id. */
+    fun post(ctx: Context, sbn: StatusBarNotification, info: NotifInfo, a: Action): Int {
+        val n = sbn.notification
+        val id = idFor(sbn.key)
+        val b = Notification.Builder(ctx, CH_COPIES)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setWhen(n.`when`)
+            .setShowWhen(true)
+            .setContentIntent(n.contentIntent)
+            .setCategory(n.category)
+            .addExtras(Bundle().apply {
+                putString(EXTRA_KIND, a.type.name)
+                putString(EXTRA_PKG, info.pkg)
+            })
+        when (a.type) {
+            ActionType.SECRET -> {
+                b.setContentTitle(a.text.ifBlank { ctx.getString(R.string.secret_default) })
+                    .setContentText(ctx.getString(R.string.secret_tap))
+                    .setVisibility(Notification.VISIBILITY_PRIVATE)
+                    .setAutoCancel(true)
+            }
+            else -> {
+                b.setContentTitle(info.title)
+                    .setContentText(info.text)
+                    .setStyle(Notification.BigTextStyle().bigText(info.text))
+                    .setSubText(info.app)
+                    .setVisibility(n.visibility)
+                    .setColor(n.color)
+                val large = n.getLargeIcon() ?: Apps.icon(ctx, info.pkg)?.let { Icon.createWithBitmap(it) }
+                if (large != null) b.setLargeIcon(large)
+                if (a.type == ActionType.STICKY) {
+                    b.setOngoing(true).setAutoCancel(false)
+                    b.addAction(action(ctx, ctx.getString(R.string.btn_done), ActionReceiver.DONE, id, 0))
+                    n.actions?.take(2)?.forEach { b.addAction(it) }
+                } else {
+                    b.setAutoCancel(true)
+                    b.addAction(
+                        action(ctx, ctx.getString(R.string.btn_snooze, a.minutes), ActionReceiver.SNOOZE, id, a.minutes)
+                    )
+                    n.actions?.take(2)?.forEach { b.addAction(it) }
+                }
+            }
+        }
+        ctx.getSystemService(NotificationManager::class.java).notify(TAG_COPY, id, b.build())
+        return id
+    }
+
+    private fun action(ctx: Context, label: String, what: String, id: Int, minutes: Int): Notification.Action {
+        val pi = PendingIntent.getBroadcast(
+            ctx, id,
+            Intent(ctx, ActionReceiver::class.java).setAction(what).putExtra("id", id).putExtra("minutes", minutes),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_stat), label, pi).build()
+    }
+
+    fun codeCopied(ctx: Context, code: String, app: String) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        val pub = Notification.Builder(ctx, CH_INFO)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle(ctx.getString(R.string.code_copied_public))
+            .build()
+        nm.notify(
+            TAG_INFO, 1,
+            Notification.Builder(ctx, CH_INFO)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(ctx.getString(R.string.code_copied_title, code))
+                .setContentText(ctx.getString(R.string.code_copied_text, app))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(pub)
+                .setTimeoutAfter(120_000)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+}
+
+/** Buttons on Hush's notifications, and reminder alarms. */
+class ActionReceiver : BroadcastReceiver() {
+    companion object {
+        const val SNOOZE = "dev.hush.SNOOZE"
+        const val DONE = "dev.hush.DONE"
+        const val REMIND = "dev.hush.REMIND"
+    }
+
+    override fun onReceive(ctx: Context, intent: Intent) {
+        Store.init(ctx)
+        HushLog.init(ctx)
+        when (intent.action) {
+            SNOOZE -> {
+                val id = intent.getIntExtra("id", 0)
+                val minutes = intent.getIntExtra("minutes", 30)
+                val ok = HushListener.instance?.snoozeOwn(id, minutes) ?: false
+                Toast.makeText(
+                    ctx,
+                    if (ok) ctx.getString(R.string.snoozed_toast, minutes) else ctx.getString(R.string.not_connected_toast),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            DONE -> {
+                val id = intent.getIntExtra("id", 0)
+                ctx.getSystemService(NotificationManager::class.java).cancel(Own.TAG_COPY, id)
+            }
+            REMIND -> intent.data?.lastPathSegment?.let { Reminders.fire(ctx, it) }
+        }
+    }
+}

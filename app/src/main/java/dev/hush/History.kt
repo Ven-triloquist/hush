@@ -1,0 +1,167 @@
+package dev.hush
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import androidx.compose.runtime.mutableIntStateOf
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+
+private val io = Executors.newSingleThreadExecutor()
+private val main = Handler(Looper.getMainLooper())
+
+/** Every notification Hush saw (as the History setting allows), kept 14 days, on the phone only. */
+object History {
+    data class Entry(
+        val id: Long = 0,
+        val time: Long,
+        val pkg: String,
+        val app: String,
+        val title: String,
+        val body: String,
+        /** Ids of the rules that matched. */
+        val rules: List<String>,
+        /** What Hush did, as codes like "MUTE" or "BATCH:1733900000000", comma separated. */
+        val outcome: String,
+    )
+
+    private const val KEEP_MS = 14L * 24 * 3_600_000
+    val version = mutableIntStateOf(0)
+    private var helper: Helper? = null
+    private var added = 0
+
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, "history.db", null, 1) {
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL("CREATE TABLE n (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER, pkg TEXT, app TEXT, title TEXT, body TEXT, rules TEXT, outcome TEXT)")
+            db.execSQL("CREATE INDEX n_time ON n(time)")
+        }
+
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            db.execSQL("DROP TABLE IF EXISTS n")
+            onCreate(db)
+        }
+    }
+
+    private fun db(ctx: Context): SQLiteDatabase {
+        val h = helper ?: Helper(ctx.applicationContext).also { helper = it }
+        return h.writableDatabase
+    }
+
+    fun add(ctx: Context, e: Entry) {
+        io.execute {
+            runCatching {
+                val db = db(ctx)
+                db.insert("n", null, ContentValues().apply {
+                    put("time", e.time); put("pkg", e.pkg); put("app", e.app)
+                    put("title", e.title.take(300)); put("body", e.body.take(1000))
+                    put("rules", e.rules.joinToString(",")); put("outcome", e.outcome)
+                })
+                if (added++ % 200 == 0) db.delete("n", "time < ?", arrayOf((System.currentTimeMillis() - KEEP_MS).toString()))
+            }
+            main.post { version.intValue++ }
+        }
+    }
+
+    /** Entries since a time, newest first. Call off the main thread. */
+    fun since(ctx: Context, from: Long, limit: Int = 3000): List<Entry> = runCatching {
+        db(ctx).rawQuery(
+            "SELECT id, time, pkg, app, title, body, rules, outcome FROM n WHERE time >= ? ORDER BY time DESC LIMIT $limit",
+            arrayOf(from.toString()),
+        ).use { c ->
+            val out = ArrayList<Entry>(c.count)
+            while (c.moveToNext()) {
+                out += Entry(
+                    id = c.getLong(0), time = c.getLong(1), pkg = c.getString(2).orEmpty(), app = c.getString(3).orEmpty(),
+                    title = c.getString(4).orEmpty(), body = c.getString(5).orEmpty(),
+                    rules = c.getString(6).orEmpty().split(',').filter { it.isNotEmpty() },
+                    outcome = c.getString(7).orEmpty(),
+                )
+            }
+            out
+        }
+    }.getOrDefault(emptyList())
+
+    /** Package names that ever showed up in the history (for the app picker). */
+    fun packages(ctx: Context): List<String> = runCatching {
+        db(ctx).rawQuery("SELECT DISTINCT pkg FROM n", null).use { c ->
+            val out = ArrayList<String>()
+            while (c.moveToNext()) c.getString(0)?.let { out += it }
+            out
+        }
+    }.getOrDefault(emptyList())
+
+    fun clear(ctx: Context) {
+        io.execute {
+            runCatching { db(ctx).delete("n", null, null) }
+            main.post { version.intValue++ }
+        }
+    }
+}
+
+/** A plain-text log of what Hush decided, so problems can be traced. Saved to Downloads on request. */
+object HushLog {
+    private const val MAX = 3000
+    private val lines = ArrayDeque<String>()
+    private val fmt = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+    private var file: File? = null
+    val version = mutableIntStateOf(0)
+
+    fun init(ctx: Context) {
+        if (file != null) return
+        val f = File(ctx.filesDir, "log.txt")
+        file = f
+        runCatching { if (f.exists()) synchronized(this) { f.readLines().takeLast(MAX).forEach { lines.addLast(it) } } }
+    }
+
+    fun add(msg: String) {
+        val line = synchronized(this) {
+            val l = fmt.format(Date()) + "  " + msg
+            lines.addLast(l)
+            while (lines.size > MAX) lines.removeFirst()
+            l
+        }
+        val f = file
+        io.execute {
+            runCatching {
+                if (f != null) {
+                    if (f.length() > 600_000) f.writeText(text() + "\n") else f.appendText(line + "\n")
+                }
+            }
+        }
+        main.post { version.intValue++ }
+    }
+
+    fun text(): String = synchronized(this) { lines.joinToString("\n") }
+
+    fun clear() {
+        synchronized(this) { lines.clear() }
+        val f = file
+        io.execute { runCatching { f?.writeText("") } }
+        main.post { version.intValue++ }
+    }
+
+    /** Writes the log to Downloads/hush-log-<time>.txt. Returns the file name, or null. */
+    fun saveToDownloads(ctx: Context): String? {
+        return try {
+            val name = "hush-log-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            }
+            val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(text().toByteArray()) }
+            name
+        } catch (e: Exception) {
+            null
+        }
+    }
+}

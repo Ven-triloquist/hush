@@ -1,0 +1,368 @@
+package dev.hush
+
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.os.PersistableBundle
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.speech.tts.TextToSpeech
+import androidx.compose.runtime.mutableStateOf
+import java.text.DateFormat
+import java.util.Date
+
+/**
+ * Sees every notification (once notification access is on), runs the rules and carries out
+ * their actions. Android calls these methods on the main thread.
+ */
+class HushListener : NotificationListenerService() {
+
+    companion object {
+        @Volatile
+        var instance: HushListener? = null
+
+        /** For the UI: is Hush connected to the notifications right now? */
+        val connected = mutableStateOf(false)
+
+        /** For the UI: has Hush taken over notification sounds right now (read back from Android)? */
+        val soundControlActive = mutableStateOf(false)
+    }
+
+    private class Decision(val hash: Int, val silent: Boolean, val profile: Alerter.Profile)
+
+    /** Keys of notifications currently showing (to tell new ones from updates). */
+    private val active = HashSet<String>()
+    private val decisions = HashMap<String, Decision>()
+    /** Cooldowns: rule id + chat or app → time of the last buzz that was let through. */
+    private val cooldown = HashMap<String, Long>()
+    /** pkg|group → time a member was muted, so its group summary stays quiet too. */
+    private val mutedGroups = HashMap<String, Long>()
+    /** Own copies snoozed with the snooze button: id → when they come back. */
+    private val snoozedOwn = HashMap<Int, Long>()
+    private var speaker: Speaker? = null
+    private var soundActive = false
+
+    private val unlock = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action == Intent.ACTION_USER_PRESENT) Reminders.stopAll(c)
+        }
+    }
+
+    override fun onListenerConnected() {
+        Store.init(this)
+        HushLog.init(this)
+        instance = this
+        connected.value = true
+        active.clear()
+        runCatching { activeNotifications }.getOrNull()?.forEach { active.add(it.key) }
+        applyHints()
+        runCatching { registerReceiver(unlock, IntentFilter(Intent.ACTION_USER_PRESENT), Context.RECEIVER_EXPORTED) }
+        HushLog.add("Connected to notifications (${active.size} showing)")
+    }
+
+    override fun onListenerDisconnected() {
+        HushLog.add("Disconnected from notifications")
+        cleanup()
+    }
+
+    override fun onDestroy() {
+        cleanup()
+        super.onDestroy()
+    }
+
+    private fun cleanup() {
+        if (instance === this) instance = null
+        connected.value = false
+        soundControlActive.value = false
+        soundActive = false
+        runCatching { unregisterReceiver(unlock) }
+        speaker?.shutdown()
+        speaker = null
+    }
+
+    /** Turns Hush's control of notification sounds on or off, as the rules and settings need. */
+    fun applyHints() {
+        val want = Store.soundControlWanted()
+        runCatching { requestListenerHints(if (want) HINT_HOST_DISABLE_NOTIFICATION_EFFECTS else 0) }
+            .onFailure { HushLog.add("Could not change sound control: ${it.message}") }
+        val now = runCatching { currentListenerHints.has(HINT_HOST_DISABLE_NOTIFICATION_EFFECTS) }.getOrDefault(false)
+        if (now != soundActive) HushLog.add(if (now) "Sound control ON: Hush plays notification sounds" else "Sound control OFF: Android plays notification sounds")
+        soundActive = now
+        soundControlActive.value = now
+    }
+
+    /** Is this notification (or own copy, "own:<id>") still showing? */
+    fun isShowing(watch: String): Boolean {
+        if (watch.startsWith("own:")) {
+            val id = watch.removePrefix("own:").toIntOrNull() ?: return false
+            return runCatching { activeNotifications }.getOrNull()
+                ?.any { it.packageName == packageName && it.id == id } ?: true
+        }
+        return watch in active
+    }
+
+    /** Snooze button on one of Hush's copies: Android brings the copy back later. */
+    fun snoozeOwn(id: Int, minutes: Int): Boolean {
+        val sbn = runCatching { activeNotifications }.getOrNull()
+            ?.firstOrNull { it.packageName == packageName && it.id == id && it.tag == Own.TAG_COPY } ?: return false
+        val ms = minutes * 60_000L
+        snoozeNotification(sbn.key, ms)
+        snoozedOwn[id] = System.currentTimeMillis() + ms
+        HushLog.add("Snoozed a copy for $minutes min")
+        return true
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
+        try {
+            handle(sbn, rankingMap)
+        } catch (e: Exception) {
+            HushLog.add("Error with ${sbn.packageName}: ${e.javaClass.simpleName} ${e.message}")
+        }
+    }
+
+    private fun handle(sbn: StatusBarNotification, rankingMap: RankingMap?) {
+        val now = System.currentTimeMillis()
+        if (sbn.packageName == packageName) {
+            active.add(sbn.key)
+            val due = snoozedOwn[sbn.id]
+            if (due != null && now >= due - 60_000) {
+                snoozedOwn.remove(sbn.id)
+                val played = Alerter.play(this, Alerter.default(), checkDnd = true, force = true)
+                HushLog.add("Snoozed copy is back: $played")
+            }
+            return
+        }
+
+        val ranking = Ranking()
+        val hasRanking = rankingMap?.getRanking(sbn.key, ranking) == true
+        val isUpdate = !active.add(sbn.key)
+        val importance = if (hasRanking) ranking.importance else NotificationManager.IMPORTANCE_DEFAULT
+        val info = Engine.info(this, sbn, importance)
+        val would = soundActive && hasRanking && Engine.wouldAlert(sbn, ranking, isUpdate)
+        val base = Alerter.fromChannel(if (hasRanking) ranking.channel else null)
+
+        // Group summaries carry no content of their own; only decide whether they make a sound.
+        if (info.summary) {
+            if (would) {
+                val muted = mutedGroups[info.pkg + "|" + info.group]?.let { now - it < 5_000 } == true
+                if (!muted) Alerter.play(this, base)
+            }
+            return
+        }
+
+        // The same content posted again, or a running update (download progress, music player):
+        // repeat the earlier decision for the sound only, without running the rules again.
+        val prev = decisions[sbn.key]
+        val cat = sbn.notification.category
+        val runningUpdate = isUpdate && (!info.clearable || cat == android.app.Notification.CATEGORY_PROGRESS || cat == android.app.Notification.CATEGORY_TRANSPORT)
+        if ((prev != null && prev.hash == info.hash) || runningUpdate) {
+            if (would && prev?.silent != true) Alerter.play(this, prev?.profile ?: base)
+            return
+        }
+
+        // Back from a batch: deliver it (one sound for the whole batch) and don't batch it again.
+        if (Batches.release(this, sbn.key, now)) {
+            val played = if (would) Alerter.play(this, base) else "-"
+            decisions[sbn.key] = Decision(info.hash, false, base)
+            HushLog.add("${info.app} «${info.title.take(40)}» back from batch, sound: $played")
+            record(info, emptyList(), "DELIVERED", force = false)
+            return
+        }
+
+        val env = Engine.env(this, currentInterruptionFilter)
+        val rules = if (info.importance >= Store.minImportance) Store.rules().filter { Engine.matches(it, info, env) } else emptyList()
+
+        var muted = false
+        var silent = false
+        var profile = base
+        var customSet = false
+        var replace: Rule? = null
+        var cooldownDismiss = false
+        val used = ArrayList<Rule>()
+        val extras = ArrayList<Rule>()
+        val outcome = ArrayList<String>()
+
+        for (r in rules) {
+            val a = r.action
+            when (a.type) {
+                ActionType.MUTE -> {
+                    muted = true; used += r
+                    if ("MUTE" !in outcome) outcome += "MUTE"
+                }
+                ActionType.COOLDOWN -> {
+                    val k = r.id + "|" + if (a.perChat) info.chat else info.pkg
+                    val last = cooldown[k]
+                    if (last != null && env.now - last < a.minutes * 60_000L) {
+                        used += r
+                        if (a.dismiss) {
+                            if (replace == null) { replace = r; cooldownDismiss = true }
+                        } else {
+                            muted = true
+                            outcome += "COOLDOWN_MUTE"
+                        }
+                    } else {
+                        cooldown[k] = env.now
+                    }
+                }
+                ActionType.CUSTOM_ALERT -> if (!customSet) {
+                    profile = Alerter.custom(a, base); customSet = true; used += r; outcome += "CUSTOM"
+                }
+                ActionType.SPEAK, ActionType.REMIND, ActionType.REMOVE_HISTORY -> { extras += r; used += r }
+                else -> if (a.type.ready && replace == null) replace = r
+            }
+        }
+
+        // The one action that replaces or removes the notification (the highest rule wins).
+        var watch = sbn.key
+        val rep = replace
+        if (rep != null) {
+            val a = rep.action
+            if (rep !in used) used += rep
+            when {
+                cooldownDismiss || a.type == ActionType.DISMISS -> {
+                    if (info.clearable) {
+                        cancelNotification(sbn.key)
+                        outcome += if (cooldownDismiss) "COOLDOWN_DISMISS" else "DISMISS"
+                        silent = true
+                    } else outcome += "FIXED"
+                }
+                a.type == ActionType.BATCH || a.type == ActionType.BATCH_EVERY -> {
+                    val due = if (a.type == ActionType.BATCH) Engine.nextBatch(env.now, a.times) else Engine.nextEvery(env.now, a.hours)
+                    snoozeNotification(sbn.key, due - env.now)
+                    Batches.add(this, Batches.Entry(sbn.key, info.pkg, info.app, info.title, due))
+                    outcome += "BATCH:$due"
+                    silent = true
+                }
+                a.type == ActionType.COPY_CODE -> {
+                    val code = Engine.findCode(info.raw)
+                    if (code != null) {
+                        copyToClipboard(code)
+                        if (info.clearable) cancelNotification(sbn.key)
+                        Own.codeCopied(this, code, info.app)
+                        outcome += "CODE"
+                    } else outcome += "NOCODE"
+                }
+                a.type == ActionType.SECRET || a.type == ActionType.STICKY || a.type == ActionType.SNOOZE_BUTTON -> {
+                    if (info.clearable) {
+                        val id = Own.post(this, sbn, info, a)
+                        cancelNotification(sbn.key)
+                        watch = "own:$id"
+                        outcome += a.type.name
+                    } else outcome += "FIXED"
+                }
+            }
+        }
+
+        // Extras that work alongside everything else.
+        var keepOutOfHistory = false
+        for (r in extras) {
+            val a = r.action
+            when (a.type) {
+                ActionType.SPEAK -> if (!silent) {
+                    if (speak(info, env, secret = rep?.action?.type == ActionType.SECRET)) outcome += "SPEAK"
+                }
+                ActionType.REMIND -> if (!silent) {
+                    Reminders.start(this, watch, a.minutes, a.repeats, profile)
+                    outcome += "REMIND"
+                }
+                ActionType.REMOVE_HISTORY -> keepOutOfHistory = true
+                else -> {}
+            }
+        }
+
+        // The sound: only when Hush has taken over sounds; otherwise Android already played it.
+        val played = when {
+            !would -> "-"
+            muted || silent -> "muted"
+            else -> Alerter.play(this, profile)
+        }
+        if ((muted || silent) && info.group.isNotEmpty()) mutedGroups[info.pkg + "|" + info.group] = now
+        decisions[sbn.key] = Decision(info.hash, muted || silent, profile)
+
+        HushLog.add(
+            "${info.app} «${info.title.take(40)}»" +
+                (if (used.isEmpty()) " no rule" else " → " + used.joinToString { it.name.ifBlank { it.action.type.name } }) +
+                (if (outcome.isEmpty()) "" else " [" + outcome.joinToString(",") + "]") +
+                " sound: " + (if (soundActive) played else "Android")
+        )
+        if (!keepOutOfHistory) record(info, used.map { it.id }, outcome.joinToString(","), force = used.isNotEmpty())
+    }
+
+    private fun record(info: NotifInfo, ruleIds: List<String>, outcome: String, force: Boolean) {
+        val mode = Store.historyMode
+        if (mode == "off") return
+        if (mode == "matched" && !force) return
+        History.add(this, History.Entry(time = info.time, pkg = info.pkg, app = info.app, title = info.title, body = info.text, rules = ruleIds, outcome = outcome))
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
+        active.remove(sbn.key)
+        decisions.remove(sbn.key)
+        if (sbn.packageName == packageName) {
+            Reminders.stop(this, "own:${sbn.id}")
+            // Sticky copies come back when swiped away; only the Done button removes them.
+            val kind = sbn.notification.extras.getString(Own.EXTRA_KIND)
+            if (kind == ActionType.STICKY.name && (reason == REASON_CANCEL || reason == REASON_CANCEL_ALL)) {
+                runCatching { getSystemService(NotificationManager::class.java).notify(sbn.tag, sbn.id, sbn.notification) }
+                HushLog.add("Sticky note swiped away: put back")
+            }
+        } else {
+            Reminders.stop(this, sbn.key)
+        }
+    }
+
+    private fun copyToClipboard(code: String) {
+        val cm = getSystemService(ClipboardManager::class.java)
+        val clip = ClipData.newPlainText("code", code)
+        clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        cm.setPrimaryClip(clip)
+    }
+
+    private fun speak(info: NotifInfo, env: Env, secret: Boolean): Boolean {
+        if (!Store.speakScreenOn && env.screenOn) return false
+        if (env.ringer != AudioManager.RINGER_MODE_NORMAL || env.inCall) return false
+        val text = if (secret) info.app + ". " + getString(R.string.secret_default)
+        else listOf(info.app, info.title, info.text).filter { it.isNotBlank() }.distinct().joinToString(". ").take(400)
+        val s = speaker ?: Speaker(this).also { speaker = it }
+        s.say(text)
+        return true
+    }
+}
+
+/** Reads notifications aloud with the phone's text-to-speech voice. */
+class Speaker(ctx: Context) : TextToSpeech.OnInitListener {
+    private val tts = TextToSpeech(ctx.applicationContext, this)
+    private var ready = false
+    private val waiting = ArrayList<String>()
+
+    override fun onInit(status: Int) {
+        ready = status == TextToSpeech.SUCCESS
+        if (ready) {
+            tts.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            waiting.forEach { say(it) }
+        } else HushLog.add("Text-to-speech is not available")
+        waiting.clear()
+    }
+
+    fun say(text: String) {
+        if (!ready) { waiting += text; return }
+        tts.speak(text, TextToSpeech.QUEUE_ADD, null, "hush" + System.nanoTime())
+    }
+
+    fun shutdown() = runCatching { tts.shutdown() }
+}
+
+/** "14:05" in the phone's own format. */
+fun clock(ms: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ms))
