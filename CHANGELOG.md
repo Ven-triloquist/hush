@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.1
+- Rule editor: the keyboard no longer covers the rule name (and Secret text) field; the page scrolls up to keep it in view.
+
 ## 0.2.0
 - **New condition “has been showing for …”** (15 min, 1 hour, 3 hours, 12 hours, 1 day, 3 days, 1 week): the rule runs on notifications that have been sitting there that long, instead of when they arrive. The clock starts when the notification arrives or last changes.
 - Works with Dismiss, Batch, Batch every, Add snooze button, Speak, Remind me and Custom alert. Other actions are greyed out for these rules.
