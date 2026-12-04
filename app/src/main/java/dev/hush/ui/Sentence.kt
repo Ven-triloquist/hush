@@ -83,6 +83,17 @@ object Sentence {
                 else -> R.string.c_ringer_normal
             }
         )
+        CondType.AGE -> ctx.getString(R.string.c_age, duration(ctx, c.age))
+    }
+
+    /** "15 min", "3 hours", "1 day", "2 days". */
+    fun duration(ctx: Context, minutes: Int): String = when {
+        minutes < 60 -> ctx.getString(R.string.dur_min, minutes)
+        minutes % 1440 == 0 && minutes > 1440 -> ctx.getString(R.string.dur_days, minutes / 1440)
+        minutes == 1440 -> ctx.getString(R.string.dur_day)
+        minutes == 60 -> ctx.getString(R.string.dur_hour)
+        minutes % 60 == 0 -> ctx.getString(R.string.dur_h, minutes / 60)
+        else -> ctx.getString(R.string.dur_min, minutes)
     }
 
     @StringRes
@@ -92,6 +103,7 @@ object Sentence {
         CondType.CALL -> R.string.ct_call
         CondType.DND -> R.string.ct_dnd
         CondType.RINGER -> R.string.ct_ringer
+        CondType.AGE -> R.string.ct_age
     }
 
     fun vibrationName(ctx: Context, v: String): String = ctx.getString(
@@ -207,11 +219,12 @@ object Sentence {
     /** The full sentence with the chosen parts in bold and colour. */
     fun annotated(ctx: Context, r: Rule, accent: Color): AnnotatedString = buildAnnotatedString {
         val bold = SpanStyle(fontWeight = FontWeight.SemiBold, color = accent)
-        append(ctx.getString(R.string.s_when)); append(" ")
+        append(ctx.getString(if (r.isAged()) R.string.s_when_aged else R.string.s_when)); append(" ")
         withStyle(bold) { append(apps(ctx, r.apps)) }
         append(" "); append(ctx.getString(R.string.s_that)); append(" ")
         withStyle(bold) { append(filter(ctx, r.filter)) }
-        r.conditions.forEachIndexed { i, c ->
+        // "has been showing for …" reads best right after the notification part.
+        r.conditions.sortedBy { if (it.type == CondType.AGE) 0 else 1 }.forEachIndexed { i, c ->
             append(if (i == 0) " " else " " + ctx.getString(R.string.s_and) + " ")
             withStyle(bold) { append(condition(ctx, c)) }
         }
@@ -238,6 +251,7 @@ object Sentence {
             "REMIND" -> ctx.getString(R.string.o_remind)
             "CUSTOM" -> ctx.getString(R.string.o_custom)
             "FIXED" -> ctx.getString(R.string.o_fixed)
+            "AGED" -> ctx.getString(R.string.o_aged, duration(ctx, c.substringAfter(':').toIntOrNull() ?: 0))
             else -> name
         }
     }

@@ -190,7 +190,7 @@ fun AccessCard() {
     }
 }
 
-/** No rules yet: a short explanation and three rules to add with one tap. */
+/** No rules yet: a short explanation and four rules to add with one tap. */
 @Composable
 private fun EmptyRules(onNew: () -> Unit) {
     val ctx = LocalContext.current
@@ -202,6 +202,11 @@ private fun EmptyRules(onNew: () -> Unit) {
             conditions = listOf(dev.hush.Condition(dev.hush.CondType.TIME, from = 23 * 60, to = 7 * 60)),
             filter = Filter(words = listOf(ctx.getString(R.string.idea_night_word)), not = true),
             action = Action(ActionType.MUTE),
+        ),
+        Rule(
+            name = ctx.getString(R.string.idea_old),
+            conditions = listOf(dev.hush.Condition(dev.hush.CondType.AGE, age = 1440)),
+            action = Action(ActionType.DISMISS),
         ),
     )
     PlainCard {
@@ -238,7 +243,7 @@ private fun RuleCard(r: Rule, matchedToday: Int, first: Boolean, last: Boolean, 
     val now = System.currentTimeMillis()
     val paused = r.enabled && r.pausedUntil > now
     val cat = r.action.type.category
-    val needsSound = r.action.needsSoundControl() && Store.soundControl == "off"
+    val needsSound = r.needsSoundControl() && Store.soundControl == "off"
 
     Row(
         Modifier

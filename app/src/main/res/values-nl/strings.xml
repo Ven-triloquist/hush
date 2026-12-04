@@ -21,6 +21,7 @@
     <string name="s_that">die</string>
     <string name="s_and">en</string>
     <string name="s_then">dan</string>
+    <string name="s_when_aged">Als een melding van</string>
     <string name="any_app">elke app</string>
     <string name="any_app_long">Elke app</string>
     <string name="apps_more">%1$s en nog %2$d</string>
@@ -42,6 +43,12 @@
     <string name="c_ringer_silent">terwijl de telefoon op stil staat</string>
     <string name="c_ringer_vibrate">terwijl de telefoon op trillen staat</string>
     <string name="c_ringer_normal">terwijl de telefoon gewoon overgaat</string>
+    <string name="c_age">al %1$s blijft staan</string>
+    <string name="dur_min">%1$d min</string>
+    <string name="dur_h">%1$d uur</string>
+    <string name="dur_hour">1 uur</string>
+    <string name="dur_day">1 dag</string>
+    <string name="dur_days">%1$d dagen</string>
     <string name="d_weekdays">werkdagen</string>
     <string name="d_weekend">in het weekend</string>
     <string name="a_choose">kies wat er moet gebeuren</string>
@@ -111,6 +118,7 @@
     <string name="h_code">Kopieert een verificatiecode naar het klembord en veegt het bericht daarna weg.</string>
     <string name="h_remove_history">Bewaart hem niet in de geschiedenis van Hush.</string>
     <string name="coming_later">Komt in een volgende versie.</string>
+    <string name="not_when_aged">Werkt niet op meldingen die er al een tijd staan.</string>
 
     <!-- rules tab -->
     <string name="header_sub">Jouw meldingen, jouw regels.</string>
@@ -161,6 +169,7 @@
     <string name="idea_cooldown">Drukke chats rustiger maken</string>
     <string name="idea_night">Stille nachten</string>
     <string name="idea_night_word">dringend</string>
+    <string name="idea_old">Meldingen ouder dan een dag opruimen</string>
 
     <!-- editor -->
     <string name="editor_tap_hint">Tik op de vetgedrukte delen om ze te wijzigen</string>
@@ -196,15 +205,18 @@
     <string name="ct_call">Bellen</string>
     <string name="ct_dnd">Niet storen</string>
     <string name="ct_ringer">Belmodus</string>
+    <string name="ct_age">Blijft al een tijd staan</string>
     <string name="ch_time">Tussen twee tijden, op gekozen dagen</string>
     <string name="ch_screen">Terwijl het scherm aan of uit is</string>
     <string name="ch_call">Terwijl je wel of niet aan het bellen bent</string>
     <string name="ch_dnd">Terwijl Niet storen aan of uit staat</string>
     <string name="ch_ringer">Terwijl de telefoon overgaat, trilt of stil is</string>
+    <string name="ch_age">Meldingen die er al minuten, uren of dagen staan</string>
     <string name="cond_days">Dagen</string>
     <string name="cond_from">Van</string>
     <string name="cond_to">tot</string>
     <string name="cond_time_help">Is het einde vroeger dan het begin, dan loopt het door de nacht (22:00 tot 07:00 de volgende ochtend).</string>
+    <string name="cond_age_help">Gerekend vanaf het moment dat de melding binnenkwam of voor het laatst veranderde (een nieuw bericht in dezelfde chat zet de klok weer op nul). Hush controleert met een wekker, dus het werkt ook als de telefoon slaapt. Meldingen die al zo oud zijn als je opslaat, tellen ook mee.</string>
     <string name="ringer_normal">Overgaan</string>
     <string name="ringer_vibrate">Trillen</string>
     <string name="ringer_silent">Stil</string>
@@ -247,6 +259,8 @@
     <string name="note_sound">Om geluiden stil te zetten of te veranderen, neemt Hush de meldingsgeluiden over zolang zo’n regel aan staat: Android blijft stil en Hush speelt het geluid af voor elke melding die nog wel geluid moet maken. Geluiden kunnen een fractie later komen dan normaal.</string>
     <string name="note_sound_off">Geluidsbeheer staat uit in Instellingen, dus deze regel kan geen geluiden veranderen. Zet het op Automatisch.</string>
     <string name="note_copy">Android laat een app de melding van een andere app niet aanpassen. Hush toont een eigen kopie (met dezelfde tikactie en knoppen) en haalt het origineel weg. Meldingen die je niet weg kunt vegen, blijven zoals ze zijn.</string>
+    <string name="note_aged">Deze regel werkt niet als de melding binnenkomt, maar pas als die er zo lang staat. Het geluid is dan al afgespeeld, dus alleen deze werken: Wegvegen, Bundelen, Bundelen elke, Snoozeknop toevoegen, Voorlezen, Herinner me en Eigen signaal (speelt één keer).</string>
+    <string name="note_aged_action">Deze actie werkt niet met “blijft staan”. Kies een andere actie of haal die voorwaarde weg.</string>
 
     <!-- history tab -->
     <string name="hours_caption">Meldingen per uur</string>
@@ -278,6 +292,7 @@
     <string name="o_remind">Herinnering ingesteld</string>
     <string name="o_custom">Eigen signaal</string>
     <string name="o_fixed">Niet aangepast (kan niet weggeveegd worden)</string>
+    <string name="o_aged">Stond er al %1$s</string>
 
     <!-- settings -->
     <string name="settings_private">Hush heeft geen internettoegang. Alles wat het leest, blijft op je telefoon.</string>

@@ -23,6 +23,7 @@
     <string name="s_that">that</string>
     <string name="s_and">and</string>
     <string name="s_then">then</string>
+    <string name="s_when_aged">When a notification from</string>
     <string name="any_app">any app</string>
     <string name="any_app_long">Any app</string>
     <string name="apps_more">%1$s and %2$d more</string>
@@ -44,6 +45,12 @@
     <string name="c_ringer_silent">while the phone is on silent</string>
     <string name="c_ringer_vibrate">while the phone is on vibrate</string>
     <string name="c_ringer_normal">while the phone rings normally</string>
+    <string name="c_age">has been showing for %1$s</string>
+    <string name="dur_min">%1$d min</string>
+    <string name="dur_h">%1$d hours</string>
+    <string name="dur_hour">1 hour</string>
+    <string name="dur_day">1 day</string>
+    <string name="dur_days">%1$d days</string>
     <string name="d_weekdays">weekdays</string>
     <string name="d_weekend">weekends</string>
     <string name="a_choose">choose what to do</string>
@@ -113,6 +120,7 @@
     <string name="h_code">Copies a verification code to the clipboard, then dismisses the message.</string>
     <string name="h_remove_history">Doesn’t save it in Hush’s history.</string>
     <string name="coming_later">Coming in a later version.</string>
+    <string name="not_when_aged">Doesn’t work on notifications that have been showing a while.</string>
 
     <!-- rules tab -->
     <string name="header_sub">Your notifications, your rules.</string>
@@ -163,6 +171,7 @@
     <string name="idea_cooldown">Calm down busy chats</string>
     <string name="idea_night">Quiet nights</string>
     <string name="idea_night_word">urgent</string>
+    <string name="idea_old">Clear notifications older than a day</string>
 
     <!-- editor -->
     <string name="editor_tap_hint">Tap the bold parts to change them</string>
@@ -198,15 +207,18 @@
     <string name="ct_call">Call</string>
     <string name="ct_dnd">Do not disturb</string>
     <string name="ct_ringer">Ringer mode</string>
+    <string name="ct_age">Showing for a while</string>
     <string name="ch_time">Between two times, on chosen days</string>
     <string name="ch_screen">While the screen is on or off</string>
     <string name="ch_call">While you are or aren’t in a call</string>
     <string name="ch_dnd">While Do not disturb is on or off</string>
     <string name="ch_ringer">While the phone rings, vibrates or is silent</string>
+    <string name="ch_age">Notifications that have been sitting there for minutes, hours or days</string>
     <string name="cond_days">Days</string>
     <string name="cond_from">From</string>
     <string name="cond_to">to</string>
     <string name="cond_time_help">If the end is earlier than the start, it runs overnight (22:00 to 07:00 the next morning).</string>
+    <string name="cond_age_help">Counted from when the notification arrived or last changed (a new message in the same chat starts the clock again). Hush checks with an alarm, so it also works while the phone sleeps. Notifications that are already that old when you save count too.</string>
     <string name="ringer_normal">Ring</string>
     <string name="ringer_vibrate">Vibrate</string>
     <string name="ringer_silent">Silent</string>
@@ -249,6 +261,8 @@
     <string name="note_sound">To mute or change sounds, Hush takes over notification sounds while a rule like this is on: Android stays silent and Hush plays the sound for every notification that should still make one. Sounds can come a moment later than usual.</string>
     <string name="note_sound_off">Sound control is off in Settings, so this rule can’t change sounds. Set it to Automatic.</string>
     <string name="note_copy">Android doesn’t let one app change another app’s notification. Hush shows its own copy (with the same tap action and buttons) and removes the original. Notifications that can’t be swiped away are left alone.</string>
+    <string name="note_aged">This rule doesn’t run when the notification arrives, but once it has been showing for that long. Its sound has already played by then, so only these work: Dismiss, Batch, Batch every, Add snooze button, Speak, Remind me and Custom alert (plays once).</string>
+    <string name="note_aged_action">This action doesn’t work with “showing for”. Pick another action or remove that condition.</string>
 
     <!-- history tab -->
     <string name="hours_caption">Notifications per hour</string>
@@ -280,6 +294,7 @@
     <string name="o_remind">Reminder set</string>
     <string name="o_custom">Custom alert</string>
     <string name="o_fixed">Left alone (can’t be swiped away)</string>
+    <string name="o_aged">Showing for %1$s</string>
 
     <!-- settings -->
     <string name="settings_private">Hush has no internet access. Everything it reads stays on your phone.</string>

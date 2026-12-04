@@ -86,6 +86,7 @@ import dev.hush.R
 import dev.hush.Rule
 import dev.hush.Store
 import dev.hush.norm
+import dev.hush.worksWhenAged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -103,9 +104,12 @@ fun EditorScreen(ruleId: String?, pkg: String?, onDone: () -> Unit) {
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var sheet by remember { mutableStateOf<String?>(null) }
     val cat = action?.type?.category ?: Category.SILENCE
+    val aged = conditions.any { it.type == CondType.AGE }
+    val canSave = action != null && (!aged || action?.type?.worksWhenAged() == true)
 
     fun save() {
         val a = action ?: return
+        if (!canSave) return
         val base = existing ?: Rule()
         Store.save(base.copy(apps = apps, filter = filter?.cleaned(), conditions = conditions, action = a, name = name.trim()))
         onDone()
@@ -116,7 +120,7 @@ fun EditorScreen(ruleId: String?, pkg: String?, onDone: () -> Unit) {
             TopAppBar(
                 title = { Text(stringResource(if (existing == null) R.string.new_rule else R.string.edit_rule)) },
                 navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) } },
-                actions = { TextButton(onClick = { save() }, enabled = action != null) { Text(stringResource(R.string.save)) } },
+                actions = { TextButton(onClick = { save() }, enabled = canSave) { Text(stringResource(R.string.save)) } },
             )
         },
     ) { pad ->
@@ -128,12 +132,13 @@ fun EditorScreen(ruleId: String?, pkg: String?, onDone: () -> Unit) {
                 Text(stringResource(R.string.editor_tap_hint), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium)
                 Gap(10.dp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Words(stringResource(R.string.s_when))
+                    Words(stringResource(if (aged) R.string.s_when_aged else R.string.s_when))
                     SentenceChip(Sentence.apps(ctx, apps)) { sheet = "apps" }
                     Words(stringResource(R.string.s_that))
                     SentenceChip(Sentence.filter(ctx, filter)) { sheet = "filter" }
-                    conditions.forEachIndexed { i, c ->
-                        if (i > 0) Words(stringResource(R.string.s_and))
+                    // "has been showing for …" first: it reads best right after the notification part.
+                    conditions.withIndex().sortedBy { if (it.value.type == CondType.AGE) 0 else 1 }.forEachIndexed { n, (i, c) ->
+                        if (n > 0) Words(stringResource(R.string.s_and))
                         SentenceChip(Sentence.condition(ctx, c)) { sheet = "cond:$i" }
                     }
                     SentenceChip("+ " + stringResource(R.string.add_condition), faint = true) { sheet = "cond:new" }
@@ -142,7 +147,13 @@ fun EditorScreen(ruleId: String?, pkg: String?, onDone: () -> Unit) {
                 }
             }
 
+            if (aged) {
+                PlainCard { Text(stringResource(R.string.note_aged), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
             val a = action
+            if (a != null && aged && !a.type.worksWhenAged()) {
+                GradientCard(Gradients.bad) { Text(stringResource(R.string.note_aged_action), color = Color.White) }
+            }
             if (a != null) {
                 PlainCard {
                     Text(stringResource(Sentence.title(a.type)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -150,7 +161,7 @@ fun EditorScreen(ruleId: String?, pkg: String?, onDone: () -> Unit) {
                     Gap(8.dp)
                     ActionOptions(a) { action = it }
                 }
-                if (a.needsSoundControl()) {
+                if (!aged && a.needsSoundControl()) {
                     if (Store.soundControl == "off") {
                         GradientCard(Gradients.bad) { Text(stringResource(R.string.note_sound_off), color = Color.White) }
                     } else {
@@ -171,7 +182,7 @@ fun EditorScreen(ruleId: String?, pkg: String?, onDone: () -> Unit) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = { save() }, enabled = action != null, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { save() }, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.save_rule))
             }
             Gap(24.dp)
@@ -182,11 +193,11 @@ fun EditorScreen(ruleId: String?, pkg: String?, onDone: () -> Unit) {
     when {
         s == "apps" -> AppsSheet(apps, onDismiss = { sheet = null }) { apps = it; sheet = null }
         s == "filter" -> FilterSheet(filter, onDismiss = { sheet = null }) { filter = it; sheet = null }
-        s == "action" -> ActionSheet(action?.type, onDismiss = { sheet = null }) { t ->
+        s == "action" -> ActionSheet(action?.type, aged, onDismiss = { sheet = null }) { t ->
             action = if (action?.type == t) action else Action.defaults(t)
             sheet = null
         }
-        s == "cond:new" -> ConditionSheet(null, onDismiss = { sheet = null }, onRemove = null) { c ->
+        s == "cond:new" -> ConditionSheet(null, allowAge = !aged, onDismiss = { sheet = null }, onRemove = null) { c ->
             conditions = conditions + c; sheet = null
         }
         s != null && s.startsWith("cond:") -> {
@@ -195,6 +206,7 @@ fun EditorScreen(ruleId: String?, pkg: String?, onDone: () -> Unit) {
             if (c == null) sheet = null
             else ConditionSheet(
                 c,
+                allowAge = false,
                 onDismiss = { sheet = null },
                 onRemove = { conditions = conditions.filterIndexed { j, _ -> j != i }; sheet = null },
             ) { nc -> conditions = conditions.toMutableList().also { it[i] = nc }; sheet = null }
@@ -427,14 +439,14 @@ private fun GroupEditor(g: Filter, depth: Int, onChange: (Filter) -> Unit, onRem
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun ConditionSheet(initial: Condition?, onDismiss: () -> Unit, onRemove: (() -> Unit)?, onSave: (Condition) -> Unit) {
+private fun ConditionSheet(initial: Condition?, allowAge: Boolean, onDismiss: () -> Unit, onRemove: (() -> Unit)?, onSave: (Condition) -> Unit) {
     val ctx = LocalContext.current
     var c by remember { mutableStateOf(initial) }
     Sheet(onDismiss) {
         val cur = c
         if (cur == null) {
             Text(stringResource(R.string.cond_add_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            CondType.entries.forEach { t ->
+            CondType.entries.filter { allowAge || it != CondType.AGE }.forEach { t ->
                 SettingRow(stringResource(Sentence.condTitle(t)), stringResource(condHelp(t)), onClick = {
                     c = when (t) {
                         CondType.SCREEN -> Condition(t, on = false)
@@ -484,6 +496,13 @@ private fun ConditionSheet(initial: Condition?, onDismiss: () -> Unit, onRemove:
                     ),
                     cur.mode,
                 ) { c = cur.copy(mode = it) }
+                CondType.AGE -> {
+                    Choices(
+                        listOf(15, 60, 180, 720, 1440, 4320, 10080).map { it to Sentence.duration(ctx, it) },
+                        cur.age,
+                    ) { c = cur.copy(age = it) }
+                    Text(stringResource(R.string.cond_age_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             Gap(4.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -501,23 +520,25 @@ private fun condHelp(t: CondType): Int = when (t) {
     CondType.CALL -> R.string.ch_call
     CondType.DND -> R.string.ch_dnd
     CondType.RINGER -> R.string.ch_ringer
+    CondType.AGE -> R.string.ch_age
 }
 
 // ---------- actions ----------
 
 @Composable
-private fun ActionSheet(current: ActionType?, onDismiss: () -> Unit, onPick: (ActionType) -> Unit) {
+private fun ActionSheet(current: ActionType?, aged: Boolean, onDismiss: () -> Unit, onPick: (ActionType) -> Unit) {
     Sheet(onDismiss) {
         Text(stringResource(R.string.action_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Category.entries.forEach { cat ->
             SectionTitle(stringResource(Sentence.category(cat)))
             ActionType.entries.filter { it.category == cat }.forEach { t ->
+                val usable = t.ready && (!aged || t.worksWhenAged())
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(if (t == current) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
-                        .then(if (t.ready) Modifier.clickable { onPick(t) } else Modifier)
+                        .then(if (usable) Modifier.clickable { onPick(t) } else Modifier)
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -531,12 +552,12 @@ private fun ActionSheet(current: ActionType?, onDismiss: () -> Unit, onPick: (Ac
                             stringResource(Sentence.title(t)),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
-                            color = if (t.ready) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            color = if (usable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                         )
                         Text(
-                            stringResource(Sentence.help(t)),
+                            stringResource(if (t.ready && !usable) R.string.not_when_aged else Sentence.help(t)),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (t.ready) 1f else 0.6f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (usable) 1f else 0.6f),
                         )
                     }
                 }

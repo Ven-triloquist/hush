@@ -126,6 +126,7 @@ class ActionReceiver : BroadcastReceiver() {
         const val SNOOZE = "dev.hush.SNOOZE"
         const val DONE = "dev.hush.DONE"
         const val REMIND = "dev.hush.REMIND"
+        const val AGED = "dev.hush.AGED"
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
@@ -147,6 +148,7 @@ class ActionReceiver : BroadcastReceiver() {
                 ctx.getSystemService(NotificationManager::class.java).cancel(Own.TAG_COPY, id)
             }
             REMIND -> intent.data?.lastPathSegment?.let { Reminders.fire(ctx, it) }
+            AGED -> HushListener.instance?.checkAged() ?: HushLog.add("Showing-for check: not connected")
         }
     }
 }

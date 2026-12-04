@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import android.os.PersistableBundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -48,6 +50,8 @@ class HushListener : NotificationListenerService() {
     private val snoozedOwn = HashMap<Int, Long>()
     private var speaker: Speaker? = null
     private var soundActive = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val agedCheck = Runnable { checkAged() }
 
     private val unlock = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -65,6 +69,7 @@ class HushListener : NotificationListenerService() {
         applyHints()
         runCatching { registerReceiver(unlock, IntentFilter(Intent.ACTION_USER_PRESENT), Context.RECEIVER_EXPORTED) }
         HushLog.add("Connected to notifications (${active.size} showing)")
+        checkAged()
     }
 
     override fun onListenerDisconnected() {
@@ -79,6 +84,7 @@ class HushListener : NotificationListenerService() {
 
     private fun cleanup() {
         if (instance === this) instance = null
+        handler.removeCallbacks(agedCheck)
         connected.value = false
         soundControlActive.value = false
         soundActive = false
@@ -96,6 +102,13 @@ class HushListener : NotificationListenerService() {
         if (now != soundActive) HushLog.add(if (now) "Sound control ON: Hush plays notification sounds" else "Sound control OFF: Android plays notification sounds")
         soundActive = now
         soundControlActive.value = now
+    }
+
+    /** Rules were added, changed or removed. */
+    fun onRulesChanged() {
+        applyHints()
+        handler.removeCallbacks(agedCheck)
+        handler.postDelayed(agedCheck, 1_000)
     }
 
     /** Is this notification (or own copy, "own:<id>") still showing? */
@@ -125,6 +138,111 @@ class HushListener : NotificationListenerService() {
         } catch (e: Exception) {
             HushLog.add("Error with ${sbn.packageName}: ${e.javaClass.simpleName} ${e.message}")
         }
+        // A new or changed notification can move the next "showing for" moment.
+        if (sbn.packageName != packageName && Store.rules().any { it.enabled && it.isAged() }) {
+            handler.removeCallbacks(agedCheck)
+            handler.postDelayed(agedCheck, 2_000)
+        }
+    }
+
+    /**
+     * "Has been showing for …" rules: runs every such rule on the notifications that have
+     * reached their age, then sets one alarm for the next moment one will.
+     */
+    fun checkAged() {
+        handler.removeCallbacks(agedCheck)
+        try {
+            runAged()
+        } catch (e: Exception) {
+            HushLog.add("Error in showing-for check: ${e.javaClass.simpleName} ${e.message}")
+            Aging.schedule(this, System.currentTimeMillis() + 15 * 60_000L)
+        }
+    }
+
+    private fun runAged() {
+        val aged = Store.rules().filter { it.enabled && it.isAged() }
+        if (aged.isEmpty()) {
+            Aging.cancel(this)
+            Aging.clear(this)
+            return
+        }
+        val showing = runCatching { activeNotifications }.getOrNull() ?: return
+        val live = showing.map { it.key }.toHashSet()
+        Aging.prune(this) { it in live || Batches.has(this, it) }
+
+        val env = Engine.env(this, currentInterruptionFilter)
+        val now = env.now
+        val retry = now + 15 * 60_000L
+        var next = Long.MAX_VALUE
+        val rankings = runCatching { currentRanking }.getOrNull()
+        val gone = HashSet<String>()
+
+        for (sbn in showing) {
+            if (sbn.packageName == packageName) continue
+            if (sbn.notification.flags.has(android.app.Notification.FLAG_GROUP_SUMMARY)) continue
+            val ranking = Ranking()
+            val importance = if (rankings?.getRanking(sbn.key, ranking) == true) ranking.importance
+            else NotificationManager.IMPORTANCE_DEFAULT
+            if (importance < Store.minImportance) continue
+            var info: NotifInfo? = null
+
+            for (r in aged) {
+                if (sbn.key in gone) break
+                if (Aging.handled(this, r.id, sbn.key, sbn.postTime)) continue
+                val due = sbn.postTime + r.ageMinutes() * 60_000L
+                if (due > now) { next = minOf(next, due); continue }
+                if (r.pausedUntil > now) { next = minOf(next, r.pausedUntil); continue }
+                val i = info ?: Engine.info(this, sbn, importance).also { info = it }
+                if (r.apps.isNotEmpty() && i.pkg !in r.apps) continue
+                val f = r.filter
+                if (f != null && !f.matches(i.haystack)) continue
+                if (!r.conditions.all { it.holds(env) }) { next = minOf(next, retry); continue }
+                Aging.markHandled(this, r.id, sbn.key, sbn.postTime)
+                if (applyAged(sbn, i, r, env, ranking)) gone += sbn.key
+            }
+        }
+
+        if (next == Long.MAX_VALUE) Aging.cancel(this)
+        else Aging.schedule(this, maxOf(next, now + 30_000L))
+    }
+
+    /** Carries out a "showing for" rule on one notification. True when the notification is gone now. */
+    private fun applyAged(sbn: StatusBarNotification, info: NotifInfo, r: Rule, env: Env, ranking: Ranking): Boolean {
+        val a = r.action
+        var gone = false
+        // The app's own sound and vibration; the phone's default when the channel is silent.
+        val own = Alerter.fromChannel(ranking.channel)
+        val base = if (own.sound == null && own.pattern == null) Alerter.default() else own
+        val result = when (a.type) {
+            ActionType.DISMISS -> if (info.clearable) {
+                cancelNotification(sbn.key); gone = true; "DISMISS"
+            } else "FIXED"
+            ActionType.BATCH, ActionType.BATCH_EVERY -> {
+                val due = if (a.type == ActionType.BATCH) Engine.nextBatch(env.now, a.times) else Engine.nextEvery(env.now, a.hours)
+                snoozeNotification(sbn.key, due - env.now)
+                Batches.add(this, Batches.Entry(sbn.key, info.pkg, info.app, info.title, due))
+                gone = true
+                "BATCH:$due"
+            }
+            ActionType.SNOOZE_BUTTON -> if (info.clearable) {
+                Own.post(this, sbn, info, a)
+                cancelNotification(sbn.key); gone = true; "SNOOZE_BUTTON"
+            } else "FIXED"
+            ActionType.SPEAK -> if (speak(info, env, secret = false)) "SPEAK" else ""
+            ActionType.REMIND -> {
+                Alerter.play(this, base, checkDnd = true, force = true)
+                if (a.repeats > 1) Reminders.start(this, sbn.key, a.minutes, a.repeats - 1, base)
+                "REMIND"
+            }
+            ActionType.CUSTOM_ALERT -> {
+                Alerter.play(this, Alerter.custom(a, base), checkDnd = true, force = true)
+                "CUSTOM"
+            }
+            else -> ""
+        }
+        HushLog.add("${info.app} «${info.title.take(40)}» showing ${r.ageMinutes()} min → ${r.name.ifBlank { a.type.name }} [$result]")
+        record(info.copy(time = env.now), listOf(r.id), "AGED:${r.ageMinutes()},$result", force = true)
+        return gone
     }
 
     private fun handle(sbn: StatusBarNotification, rankingMap: RankingMap?) {

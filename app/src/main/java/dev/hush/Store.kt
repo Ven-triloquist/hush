@@ -21,7 +21,10 @@ object Store {
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         cache = null
         version.intValue++
-        if (key == KEY_RULES || key == KEY_SOUND) HushListener.instance?.applyHints()
+        when (key) {
+            KEY_RULES -> HushListener.instance?.onRulesChanged()
+            KEY_SOUND -> HushListener.instance?.applyHints()
+        }
     }
 
     fun init(ctx: Context) {
@@ -54,7 +57,7 @@ object Store {
     fun soundControlWanted(): Boolean = when (soundControl) {
         "always" -> true
         "off" -> false
-        else -> rules().any { it.enabled && it.action.needsSoundControl() }
+        else -> rules().any { it.enabled && it.needsSoundControl() }
     }
 
     // ---- rules ----

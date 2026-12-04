@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+- **New condition “has been showing for …”** (15 min, 1 hour, 3 hours, 12 hours, 1 day, 3 days, 1 week): the rule runs on notifications that have been sitting there that long, instead of when they arrive. The clock starts when the notification arrives or last changes.
+- Works with Dismiss, Batch, Batch every, Add snooze button, Speak, Remind me and Custom alert. Other actions are greyed out for these rules.
+- Hush checks with one alarm, set for the next moment a notification reaches its age, so it also works while the phone sleeps.
+- History shows “Showing for …” for these. New idea to add with one tap: clear notifications older than a day.
+
 ## 0.1.0
 - **Rules as sentences**: “When I get a notification from [app] that [contains …] [+ condition] then [action]”. Tap any bold part to change it.
 - **Pick apps** with a search box (one, several, or any app).

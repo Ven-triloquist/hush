@@ -36,6 +36,8 @@ object Batches {
         return true
     }
 
+    fun has(ctx: Context, key: String): Boolean = prefs(ctx).contains(key)
+
     /** Still waiting, soonest first. Old leftovers (the app removed the notification meanwhile) are dropped. */
     fun pending(ctx: Context): List<Entry> {
         val now = System.currentTimeMillis()
@@ -55,6 +57,52 @@ object Batches {
         }
         return out.sortedBy { it.due }
     }
+}
+
+/**
+ * "Has been showing for …" rules. One alarm, set for the moment the next showing notification
+ * reaches its age. The listener does the checking; this keeps the alarm and remembers which
+ * notification each rule already handled (rule id | key → the post time it had then), so a
+ * notification that stays put isn't handled again until it changes.
+ */
+object Aging {
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("aged", Context.MODE_PRIVATE)
+
+    fun handled(ctx: Context, ruleId: String, key: String, postTime: Long): Boolean =
+        prefs(ctx).getLong("$ruleId|$key", -1L) == postTime
+
+    fun markHandled(ctx: Context, ruleId: String, key: String, postTime: Long) {
+        prefs(ctx).edit().putLong("$ruleId|$key", postTime).apply()
+    }
+
+    /** Forgets notifications that are gone (keeps ones waiting in a batch, they come back). */
+    fun prune(ctx: Context, keep: (String) -> Boolean) {
+        val p = prefs(ctx)
+        val gone = p.all.keys.filter { !keep(it.substringAfter('|')) }
+        if (gone.isEmpty()) return
+        val ed = p.edit()
+        gone.forEach { ed.remove(it) }
+        ed.apply()
+    }
+
+    fun clear(ctx: Context) = prefs(ctx).edit().clear().apply()
+
+    fun schedule(ctx: Context, at: Long) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        try {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(ctx))
+        } catch (e: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(ctx))
+        }
+    }
+
+    fun cancel(ctx: Context) = ctx.getSystemService(AlarmManager::class.java).cancel(pi(ctx))
+
+    private fun pi(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
+        ctx, 1,
+        Intent(ctx, ActionReceiver::class.java).setAction(ActionReceiver.AGED),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 }
 
 /**

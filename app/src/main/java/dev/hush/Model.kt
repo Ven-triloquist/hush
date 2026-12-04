@@ -84,7 +84,8 @@ data class Env(
     val ringer: Int,
 )
 
-enum class CondType { TIME, SCREEN, CALL, DND, RINGER }
+/** AGE: the notification has been showing for a while. It makes the rule run later instead of on arrival. */
+enum class CondType { TIME, SCREEN, CALL, DND, RINGER, AGE }
 
 /** The "+" part of a rule. All conditions of a rule must hold. */
 data class Condition(
@@ -98,13 +99,17 @@ data class Condition(
     val on: Boolean = true,
     /** Ringer: 0 silent, 1 vibrate, 2 ring. */
     val mode: Int = 1,
+    /** Age: minutes the notification has been showing (since it last changed). */
+    val age: Int = 180,
 ) {
+    /** AGE is checked separately (by the timer), so it counts as true here. */
     fun holds(env: Env): Boolean = when (type) {
         CondType.TIME -> inTime(env.now)
         CondType.SCREEN -> env.screenOn == on
         CondType.CALL -> env.inCall == on
         CondType.DND -> env.dnd == on
         CondType.RINGER -> env.ringer == mode
+        CondType.AGE -> true
     }
 
     private fun inTime(now: Long): Boolean {
@@ -126,9 +131,11 @@ data class Condition(
         .put("to", to)
         .put("on", on)
         .put("mode", mode)
+        .put("age", age)
 
     companion object {
         fun from(o: JSONObject): Condition = Condition(
+            age = o.optInt("age", 180),
             type = enumOr(o.optString("type"), CondType.TIME),
             days = o.optJSONArray("days")?.ints()?.toSet() ?: (1..7).toSet(),
             from = o.optInt("from", 22 * 60),
@@ -172,6 +179,13 @@ enum class ActionType(val category: Category, val ready: Boolean = true) {
     REMOVE_HISTORY(Category.SYSTEM),
     SET_RINGER(Category.SYSTEM, false),
     TASKER(Category.SYSTEM, false),
+}
+
+/** Actions that make sense for a notification that has been showing a while (its sound already played). */
+fun ActionType.worksWhenAged(): Boolean = when (this) {
+    ActionType.DISMISS, ActionType.REMIND, ActionType.SPEAK, ActionType.CUSTOM_ALERT,
+    ActionType.BATCH, ActionType.BATCH_EVERY, ActionType.SNOOZE_BUTTON -> true
+    else -> false
 }
 
 /** One action with all its options; each type uses only the fields it needs. */
@@ -252,6 +266,14 @@ data class Rule(
     val action: Action = Action(),
 ) {
     fun activeAt(now: Long) = enabled && now >= pausedUntil
+
+    /** Has a "showing for" condition: runs on notifications that have been showing, not on arrival. */
+    fun isAged(): Boolean = conditions.any { it.type == CondType.AGE }
+
+    fun ageMinutes(): Int = conditions.firstOrNull { it.type == CondType.AGE }?.age ?: 0
+
+    /** Hush must take over sounds for this rule (never for "showing for" rules: their sound already played). */
+    fun needsSoundControl(): Boolean = !isAged() && action.needsSoundControl()
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)

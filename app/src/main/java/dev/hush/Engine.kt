@@ -94,8 +94,12 @@ object Engine {
         )
     }
 
-    fun matches(rule: Rule, info: NotifInfo, env: Env): Boolean {
-        if (!rule.activeAt(env.now)) return false
+    /** Rules that run when a notification arrives ("showing for" rules run later, from the timer). */
+    fun matches(rule: Rule, info: NotifInfo, env: Env): Boolean =
+        !rule.isAged() && rule.activeAt(env.now) && fits(rule, info, env)
+
+    /** Apps, contains and conditions (not whether the rule is on). */
+    fun fits(rule: Rule, info: NotifInfo, env: Env): Boolean {
         if (rule.apps.isNotEmpty() && info.pkg !in rule.apps) return false
         val f = rule.filter
         if (f != null && !f.matches(info.haystack)) return false

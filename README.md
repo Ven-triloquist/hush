@@ -3,7 +3,8 @@
 Rules for your Android notifications. Every rule reads as a sentence:
 “When I get a notification from **[app]** that **[contains …]** **[+ condition]** then **[action]**”.
 Hush can mute, cool down, batch, hide, pin or dismiss notifications, read them aloud,
-remind you, copy verification codes, and give them your own vibration pattern.
+remind you, copy verification codes, give them your own vibration pattern, and clean up
+notifications that have been sitting there for hours or days.
 
 Hush has no internet permission: everything it reads stays on the phone.
 
