@@ -13,11 +13,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.res.stringResource
+import dev.hush.History
 import dev.hush.R
 
 /**
@@ -28,6 +31,10 @@ import dev.hush.R
 fun App() {
     var tab by rememberSaveable { mutableStateOf("rules") }
     var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
+    /** Keeps each tab's choices and scroll position while another tab or screen is showing. */
+    val tabs = rememberSaveableStateHolder()
+    /** The history notification a new rule starts from (app, title and text as suggestions). */
+    var draft by remember { mutableStateOf<History.Entry?>(null) }
 
     fun go(r: String) { stack = stack + r }
     fun back() { stack = stack.dropLast(1) }
@@ -59,15 +66,17 @@ fun App() {
             },
         ) { pad ->
             val m = Modifier.padding(pad)
-            when (tab) {
-                "history" -> HistoryScreen(m, onMakeRule = { pkg -> go("new/$pkg") })
-                "settings" -> SettingsScreen(m, onLog = { go("log") })
-                else -> RulesScreen(m, onEdit = { go("edit/$it") }, onNew = { go("new") }, onSettings = { tab = "settings" })
+            tabs.SaveableStateProvider(tab) {
+                when (tab) {
+                    "history" -> HistoryScreen(m, onMakeRule = { pkg, from -> draft = from; go("new/$pkg") })
+                    "settings" -> SettingsScreen(m, onLog = { go("log") })
+                    else -> RulesScreen(m, onEdit = { go("edit/$it") }, onNew = { go("new") }, onSettings = { tab = "settings" })
+                }
             }
         }
         top == "log" -> LogScreen(onBack = ::back)
         top.startsWith("edit/") -> EditorScreen(ruleId = top.removePrefix("edit/"), pkg = null, onDone = ::back)
-        top.startsWith("new/") -> EditorScreen(ruleId = null, pkg = top.removePrefix("new/"), onDone = ::back)
+        top.startsWith("new/") -> EditorScreen(ruleId = null, pkg = top.removePrefix("new/"), from = draft, onDone = ::back)
         else -> EditorScreen(ruleId = null, pkg = null, onDone = ::back)
     }
 }

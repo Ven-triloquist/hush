@@ -277,6 +277,9 @@
     <string name="detail_no_rule">Geen regel van toepassing.</string>
     <string name="detail_rules">Regels: %1$s</string>
     <string name="make_rule_for">Regel maken voor %1$s</string>
+    <string name="make_rule_like">Regel maken voor berichten zoals deze</string>
+    <string name="note_from_history">Gemaakt van een melding van %1$s. “Bevat” begint met de titel, het deel dat meestal terugkomt; tik erop om het te veranderen of de berichttekst toe te voegen.</string>
+    <string name="filter_from_notification">Uit de melding (tik om toe te voegen):</string>
     <string name="o_mute">Stil</string>
     <string name="o_cooldown_mute">Stil (afkoelen)</string>
     <string name="o_cooldown_dismiss">Weggeveegd (afkoelen)</string>

@@ -279,6 +279,9 @@
     <string name="detail_no_rule">No rule matched.</string>
     <string name="detail_rules">Rules: %1$s</string>
     <string name="make_rule_for">Make a rule for %1$s</string>
+    <string name="make_rule_like">Make a rule for messages like this</string>
+    <string name="note_from_history">Made from a %1$s notification. “Contains” starts with its title, the part that usually repeats; tap it to change it or to add the message text.</string>
+    <string name="filter_from_notification">From the notification (tap to add):</string>
     <string name="o_mute">Muted</string>
     <string name="o_cooldown_mute">Muted (cooldown)</string>
     <string name="o_cooldown_dismiss">Dismissed (cooldown)</string>

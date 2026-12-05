@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,7 +47,7 @@ import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 @Composable
-fun HistoryScreen(modifier: Modifier, onMakeRule: (String) -> Unit) {
+fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.Entry?) -> Unit) {
     val ctx = LocalContext.current
     var view by rememberSaveable { mutableStateOf("all") }
     var days by rememberSaveable { mutableStateOf(1) }
@@ -107,7 +108,7 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (String) -> Unit) {
             val max = byApp.maxOfOrNull { it.third.size } ?: 1
             items(byApp, key = { it.first }) { (pkg, app, list) ->
                 val ruled = list.count { it.rules.isNotEmpty() }
-                PlainCard(onClick = { onMakeRule(pkg) }) {
+                PlainCard(onClick = { onMakeRule(pkg, null) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AppIcon(pkg, 32.dp)
                         Spacer(Modifier.width(10.dp))
@@ -176,7 +177,10 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (String) -> Unit) {
             )
             if (e.outcome.isNotEmpty()) Text(Sentence.outcome(ctx, e.outcome), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             Gap(4.dp)
-            Button(onClick = { open = null; onMakeRule(e.pkg) }, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { open = null; onMakeRule(e.pkg, e) }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.make_rule_like))
+            }
+            OutlinedButton(onClick = { open = null; onMakeRule(e.pkg, null) }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.make_rule_for, e.app))
             }
         }

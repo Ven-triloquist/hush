@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+- History keeps your choices (All/Summary, Today/7 days, Newest/Oldest first) when you switch tabs or open a rule; every tab keeps its scroll position too.
+- Tapping a notification in History now offers **Make a rule for messages like this**: the rule starts with that app and “contains” its title. The message text is offered in the “contains” sheet as a tap-to-add suggestion. The old button (a rule for the whole app) is still there.
+
 ## 0.2.1
 - Rule editor: the keyboard no longer covers the rule name (and Secret text) field; the page scrolls up to keep it in view.
 

@@ -51,6 +51,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -96,11 +97,16 @@ import kotlin.math.roundToInt
 /** Builds a rule as a sentence; each coloured part opens a sheet to change it. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EditorScreen(ruleId: String?, pkg: String?, onDone: () -> Unit) {
+fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val existing = remember(ruleId) { ruleId?.let { Store.rule(it) } }
     var apps by remember { mutableStateOf(existing?.apps ?: listOfNotNull(pkg)) }
-    var filter by remember { mutableStateOf(existing?.filter) }
+    // Made from a history notification: start with its title (the part that repeats); its text is offered as a suggestion.
+    val suggestions = remember(from) {
+        if (existing != null || from == null) emptyList()
+        else listOf(from.title, from.body).map { it.trim() }.filter { it.isNotEmpty() && it.length <= 120 }.distinct()
+    }
+    var filter by remember { mutableStateOf(existing?.filter ?: suggestions.firstOrNull()?.let { Filter(words = listOf(it)) }) }
     var conditions by remember { mutableStateOf(existing?.conditions ?: emptyList()) }
     var action by remember { mutableStateOf(existing?.action) }
     var name by remember { mutableStateOf(existing?.name ?: "") }
@@ -150,6 +156,9 @@ fun EditorScreen(ruleId: String?, pkg: String?, onDone: () -> Unit) {
                 }
             }
 
+            if (from != null && existing == null) {
+                PlainCard { Text(stringResource(R.string.note_from_history, from.app), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
             if (aged) {
                 PlainCard { Text(stringResource(R.string.note_aged), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -195,7 +204,7 @@ fun EditorScreen(ruleId: String?, pkg: String?, onDone: () -> Unit) {
     val s = sheet
     when {
         s == "apps" -> AppsSheet(apps, onDismiss = { sheet = null }) { apps = it; sheet = null }
-        s == "filter" -> FilterSheet(filter, onDismiss = { sheet = null }) { filter = it; sheet = null }
+        s == "filter" -> FilterSheet(filter, suggestions, onDismiss = { sheet = null }) { filter = it; sheet = null }
         s == "action" -> ActionSheet(action?.type, aged, onDismiss = { sheet = null }) { t ->
             action = if (action?.type == t) action else Action.defaults(t)
             sheet = null
@@ -304,7 +313,7 @@ private fun AppsSheet(selected: List<String>, onDismiss: () -> Unit, onDone: (Li
 // ---------- contains ----------
 
 @Composable
-private fun FilterSheet(initial: Filter?, onDismiss: () -> Unit, onDone: (Filter?) -> Unit) {
+private fun FilterSheet(initial: Filter?, suggestions: List<String>, onDismiss: () -> Unit, onDone: (Filter?) -> Unit) {
     var mode by remember {
         mutableStateOf(
             when {
@@ -328,6 +337,13 @@ private fun FilterSheet(initial: Filter?, onDismiss: () -> Unit, onDone: (Filter
             1 -> {
                 Text(stringResource(R.string.filter_words_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 PhraseEditor(phrase) { phrase = it }
+                val left = suggestions.filter { it !in phrase.words }
+                if (left.isNotEmpty()) {
+                    Text(stringResource(R.string.filter_from_notification), style = MaterialTheme.typography.labelLarge)
+                    left.forEach { w ->
+                        SuggestionChip(onClick = { phrase = phrase.copy(words = phrase.words + w) }, label = { Text("+ $w", maxLines = 2) })
+                    }
+                }
             }
             2 -> {
                 Text(stringResource(R.string.filter_groups_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
