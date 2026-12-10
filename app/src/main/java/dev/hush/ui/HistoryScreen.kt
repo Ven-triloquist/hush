@@ -73,6 +73,8 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
     val listed = onlyApp?.let { p -> entries.filter { it.pkg == p } } ?: entries
     val shown = if (newestFirst) listed else listed.reversed()
     val handled = entries.count { it.rules.isNotEmpty() }
+    // Summary: one entry per app, busiest first (worked out once per load, not on every redraw).
+    val byApp = remember(entries) { entries.groupBy { it.pkg }.map { (pkg, list) -> Triple(pkg, list.first().app, list) }.sortedByDescending { it.third.size } }
 
     LazyColumn(
         modifier.fillMaxSize(),
@@ -134,7 +136,6 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
                 }
             }
         } else if (view == "summary") {
-            val byApp = remember(entries) { entries.groupBy { it.pkg }.map { (pkg, list) -> Triple(pkg, list.first().app, list) }.sortedByDescending { it.third.size } }
             val max = byApp.maxOfOrNull { it.third.size } ?: 1
             items(byApp, key = { it.first }) { (pkg, app, list) ->
                 val ruled = list.count { it.rules.isNotEmpty() }
