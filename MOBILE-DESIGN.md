@@ -55,7 +55,7 @@ max taps to any core screen: 2
 
 ## Decisions and exceptions
 - 2026-12-10 Violet brand kept (it matches the icon); exception to the skill's indigo ban.
-- 2026-12-10 Settings stays a bar tab for now (the skill prefers a gear); open for Ven to decide.
+- 2026-12-10 Settings stays a bar tab (decided). Without it only Rules and History remain, which is too few for a bar, so a gear would mean no bar at all and History behind a button. Settings also carries live status (access, sound control) that Ven checks often.
 - 2026-12-10 0.3.1: gradient stops deepened for contrast; History/Settings own gradients removed;
   letter-in-circle markers replaced by a category dot; editor notes became lines.
 - Open: the notification permission is asked on first launch (tell #52); better at the moment a
