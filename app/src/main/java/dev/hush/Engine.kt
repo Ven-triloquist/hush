@@ -53,7 +53,8 @@ object Engine {
         val lines = ex.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n").orEmpty()
         val last = lastMessage(ex)
         val shown = last.ifEmpty { big.ifEmpty { text } }
-        val raw = listOf(title, text, big, sub, conv, lines, last).filter { it.isNotEmpty() }.distinct().joinToString("\n")
+        val extra = listOf(cs(Notification.EXTRA_SUMMARY_TEXT), cs(Notification.EXTRA_INFO_TEXT))
+        val raw = (listOf(title, text, big, sub, conv, lines, last) + extra).filter { it.isNotEmpty() }.distinct().joinToString("\n")
         val chat = n.shortcutId ?: conv.ifEmpty { title }
         return NotifInfo(
             key = sbn.key,

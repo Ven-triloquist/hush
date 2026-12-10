@@ -132,6 +132,11 @@
     <string name="stat_apps">apps</string>
     <string name="sound_control_pill">Hush speelt de meldingsgeluiden af</string>
     <string name="rules_order_hint">Regels die hoger staan winnen als twee regels botsen. Verplaats ze met ⋮.</string>
+    <string name="only_app">Alleen %1$s</string>
+    <string name="show_all_apps">Alle apps tonen</string>
+    <string name="rules_search">Regels zoeken</string>
+    <string name="clear_search">Zoekopdracht wissen</string>
+    <string name="rules_search_none">Geen regel past bij “%1$s”.</string>
     <string name="new_rule">Nieuwe regel</string>
     <string name="edit_rule">Regel bewerken</string>
     <string name="rule_off">Uit</string>

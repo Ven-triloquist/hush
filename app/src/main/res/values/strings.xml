@@ -134,6 +134,11 @@
     <string name="stat_apps">apps</string>
     <string name="sound_control_pill">Hush is playing notification sounds</string>
     <string name="rules_order_hint">Rules higher up win when two rules clash. Use ⋮ to move them.</string>
+    <string name="only_app">Only %1$s</string>
+    <string name="show_all_apps">Show all apps</string>
+    <string name="rules_search">Search rules</string>
+    <string name="clear_search">Clear search</string>
+    <string name="rules_search_none">No rule matches “%1$s”.</string>
     <string name="new_rule">New rule</string>
     <string name="edit_rule">Edit rule</string>
     <string name="rule_off">Off</string>

@@ -69,6 +69,10 @@ import dev.hush.clock
 import dev.hush.hasAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.runtime.saveable.rememberSaveable
+import dev.hush.norm
 
 /** Today's history, reloaded whenever something new is saved. */
 @Composable
@@ -86,6 +90,13 @@ fun RulesScreen(modifier: Modifier, onEdit: (String) -> Unit, onNew: () -> Unit,
     val ctx = LocalContext.current
     @Suppress("UNUSED_VARIABLE") val tick = resumeTick()
     val rules = Store.rules()
+    var query by rememberSaveable { mutableStateOf("") }
+    // Search the name and the whole sentence (apps, words, conditions, action), without accents or case.
+    val found = remember(rules, query) {
+        val q = norm(query.trim())
+        if (q.isEmpty()) rules
+        else rules.filter { r -> norm(r.name + " " + Sentence.annotated(ctx, r, Color.Unspecified).text).contains(q) }
+    }
     val today = rememberToday()
     @Suppress("UNUSED_VARIABLE") val bv = Batches.version.intValue
     val waiting = remember(bv, tick) { Batches.pending(ctx).size }
@@ -133,7 +144,29 @@ fun RulesScreen(modifier: Modifier, onEdit: (String) -> Unit, onNew: () -> Unit,
             if (rules.isEmpty()) {
                 item { EmptyRules(onNew) }
             } else {
-                item {
+                if (rules.size > 1) item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        leadingIcon = { Icon(Icons.Default.Search, null) },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, stringResource(R.string.clear_search)) }
+                        },
+                        placeholder = { Text(stringResource(R.string.rules_search)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (found.isEmpty()) item {
+                    Text(
+                        stringResource(R.string.rules_search_none, query.trim()),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+                if (query.isBlank()) item {
                     Text(
                         stringResource(R.string.rules_order_hint),
                         style = MaterialTheme.typography.bodySmall,
@@ -141,7 +174,7 @@ fun RulesScreen(modifier: Modifier, onEdit: (String) -> Unit, onNew: () -> Unit,
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
                 }
-                items(rules, key = { it.id }) { r ->
+                items(found, key = { it.id }) { r ->
                     RuleCard(r, perRule[r.id] ?: 0, first = r.id == rules.first().id, last = r.id == rules.last().id, onEdit = { onEdit(r.id) }, onSettings = onSettings)
                 }
             }

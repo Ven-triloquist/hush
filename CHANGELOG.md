@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3
+- History → Summary: tapping an app now shows only that app’s notifications (tap ✕ on “Only …” to see all again). The “Make a rule” button sits next to it.
+- Rules page: a search box (shown once you have two or more rules). It searches each rule’s name and its whole sentence: apps, words, conditions and action.
+- “Contains” matching ignores special spaces and curly apostrophes, so “02:32 PM” and “it’s” match however Android writes them. It also reads the summary and info text some apps use.
+
 ## 0.2.2
 - History keeps your choices (All/Summary, Today/7 days, Newest/Oldest first) when you switch tabs or open a rule; every tab keeps its scroll position too.
 - Tapping a notification in History now offers **Make a rule for messages like this**: the rule starts with that app and “contains” its title. The message text is offered in the “contains” sheet as a tap-to-add suggestion. The old button (a rule for the whole app) is still there.

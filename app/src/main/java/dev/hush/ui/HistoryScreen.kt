@@ -13,14 +13,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,13 +59,16 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
     var days by rememberSaveable { mutableStateOf(1) }
     var newestFirst by rememberSaveable { mutableStateOf(true) }
     var open by remember { mutableStateOf<History.Entry?>(null) }
+    /** Tapped an app in Summary: the list shows only that app's notifications. */
+    var onlyApp by rememberSaveable { mutableStateOf<String?>(null) }
     val v = History.version.intValue
     val entries by produceState(emptyList<History.Entry>(), v, days) {
         val from = Engine.startOfDay(System.currentTimeMillis()) - (days - 1) * 24 * 3_600_000L
         value = withContext(Dispatchers.IO) { History.since(ctx, from) }
     }
     val rules = Store.rules().associateBy { it.id }
-    val shown = if (newestFirst) entries else entries.reversed()
+    val listed = onlyApp?.let { p -> entries.filter { it.pkg == p } } ?: entries
+    val shown = if (newestFirst) listed else listed.reversed()
     val handled = entries.count { it.rules.isNotEmpty() }
 
     LazyColumn(
@@ -83,12 +92,29 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Choices(listOf("all" to stringResource(R.string.view_all), "summary" to stringResource(R.string.view_summary)), view) { view = it }
+                Choices(listOf("all" to stringResource(R.string.view_all), "summary" to stringResource(R.string.view_summary)), view) {
+                    view = it
+                    if (it == "summary") onlyApp = null
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Choices(listOf(1 to stringResource(R.string.range_today), 7 to stringResource(R.string.range_week)), days) { days = it }
                 }
                 if (view == "all") {
                     Choices(listOf(true to stringResource(R.string.sort_newest), false to stringResource(R.string.sort_oldest)), newestFirst) { newestFirst = it }
+                    val p = onlyApp
+                    if (p != null) {
+                        val app = entries.firstOrNull { it.pkg == p }?.app ?: p
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            InputChip(
+                                selected = true,
+                                onClick = { onlyApp = null },
+                                label = { Text(stringResource(R.string.only_app, app)) },
+                                avatar = { AppIcon(p, 20.dp) },
+                                trailingIcon = { Icon(Icons.Default.Close, stringResource(R.string.show_all_apps), Modifier.size(16.dp)) },
+                            )
+                            TextButton(onClick = { onMakeRule(p, null) }) { Text(stringResource(R.string.make_rule_for, app)) }
+                        }
+                    }
                 }
             }
         }
@@ -108,7 +134,7 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
             val max = byApp.maxOfOrNull { it.third.size } ?: 1
             items(byApp, key = { it.first }) { (pkg, app, list) ->
                 val ruled = list.count { it.rules.isNotEmpty() }
-                PlainCard(onClick = { onMakeRule(pkg, null) }) {
+                PlainCard(onClick = { onlyApp = pkg; view = "all" }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AppIcon(pkg, 32.dp)
                         Spacer(Modifier.width(10.dp))

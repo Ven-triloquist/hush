@@ -7,9 +7,13 @@ import java.util.Calendar
 import java.util.UUID
 
 private val MARKS = Regex("\\p{M}+")
+/** Any run of spaces, including the invisible special ones Android puts in times ("2:32\u202FPM"). */
+private val SPACES = Regex("[\\s\\u00A0\\u2007\\u202F\\u2009\\u200A]+")
+private val QUOTES = Regex("[\\u2018\\u2019\\u02BC]")
 
-/** Lower case without accents, so "Café" matches "cafe". */
-fun norm(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD).replace(MARKS, "").lowercase()
+/** Lower case without accents, plain spaces and plain apostrophes, so "Café  it’s" matches "cafe it's". */
+fun norm(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD)
+    .replace(MARKS, "").replace(SPACES, " ").replace(QUOTES, "'").lowercase()
 
 fun Int.has(flag: Int): Boolean = (this and flag) != 0
 
