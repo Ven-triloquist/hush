@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.res.stringResource
+import dev.hush.Action
 import dev.hush.History
 import dev.hush.R
 
@@ -35,6 +36,8 @@ fun App() {
     val tabs = rememberSaveableStateHolder()
     /** The history notification a new rule starts from (app, title and text as suggestions). */
     var draft by remember { mutableStateOf<History.Entry?>(null) }
+    /** The action a new rule starts with (from a suggestion's "Edit first"). */
+    var draftAction by remember { mutableStateOf<Action?>(null) }
 
     fun go(r: String) { stack = stack + r }
     fun back() { stack = stack.dropLast(1) }
@@ -68,15 +71,21 @@ fun App() {
             val m = Modifier.padding(pad)
             tabs.SaveableStateProvider(tab) {
                 when (tab) {
-                    "history" -> HistoryScreen(m, onMakeRule = { pkg, from -> draft = from; go("new/$pkg") })
+                    "history" -> HistoryScreen(m, onMakeRule = { pkg, from -> draft = from; draftAction = null; go("new/$pkg") })
                     "settings" -> SettingsScreen(m, onLog = { go("log") })
-                    else -> RulesScreen(m, onEdit = { go("edit/$it") }, onNew = { go("new") }, onSettings = { tab = "settings" })
+                    else -> RulesScreen(
+                        m,
+                        onEdit = { go("edit/$it") },
+                        onNew = { go("new") },
+                        onSettings = { tab = "settings" },
+                        onSuggested = { pkg, a -> draft = null; draftAction = a; go("new/$pkg") },
+                    )
                 }
             }
         }
         top == "log" -> LogScreen(onBack = ::back)
         top.startsWith("edit/") -> EditorScreen(ruleId = top.removePrefix("edit/"), pkg = null, onDone = ::back)
-        top.startsWith("new/") -> EditorScreen(ruleId = null, pkg = top.removePrefix("new/"), from = draft, onDone = ::back)
+        top.startsWith("new/") -> EditorScreen(ruleId = null, pkg = top.removePrefix("new/"), from = draft, startAction = draftAction, onDone = ::back)
         else -> EditorScreen(ruleId = null, pkg = null, onDone = ::back)
     }
 }

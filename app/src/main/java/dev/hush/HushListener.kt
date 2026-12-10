@@ -294,6 +294,9 @@ class HushListener : NotificationListenerService() {
             return
         }
 
+        // New content (not a repeat or running update): counts for rule suggestions.
+        if (!isUpdate && info.clearable && Store.suggestions) History.count(this, info.pkg, History.POSTED)
+
         val env = Engine.env(this, currentInterruptionFilter)
         val rules = if (info.importance >= Store.minImportance) Store.rules().filter { Engine.matches(it, info, env) } else emptyList()
 
@@ -433,6 +436,11 @@ class HushListener : NotificationListenerService() {
             }
         } else {
             Reminders.stop(this, sbn.key)
+            // How it ended, for rule suggestions: tapped, or swiped away without opening.
+            if (Store.suggestions && sbn.isClearable) when (reason) {
+                REASON_CLICK -> History.count(this, sbn.packageName, History.OPENED)
+                REASON_CANCEL, REASON_CANCEL_ALL -> History.count(this, sbn.packageName, History.SWIPED)
+            }
         }
     }
 

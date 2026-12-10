@@ -64,6 +64,7 @@ import dev.hush.History
 import dev.hush.HushListener
 import dev.hush.R
 import dev.hush.Rule
+import dev.hush.Suggest
 import dev.hush.Store
 import dev.hush.clock
 import dev.hush.hasAccess
@@ -86,7 +87,13 @@ fun rememberToday(): List<History.Entry> {
 }
 
 @Composable
-fun RulesScreen(modifier: Modifier, onEdit: (String) -> Unit, onNew: () -> Unit, onSettings: () -> Unit) {
+fun RulesScreen(
+    modifier: Modifier,
+    onEdit: (String) -> Unit,
+    onNew: () -> Unit,
+    onSettings: () -> Unit,
+    onSuggested: (pkg: String, action: Action) -> Unit,
+) {
     val ctx = LocalContext.current
     @Suppress("UNUSED_VARIABLE") val tick = resumeTick()
     val rules = Store.rules()
@@ -98,6 +105,10 @@ fun RulesScreen(modifier: Modifier, onEdit: (String) -> Unit, onNew: () -> Unit,
         else rules.filter { r -> norm(r.name + " " + Sentence.annotated(ctx, r, Color.Unspecified).text).contains(q) }
     }
     val today = rememberToday()
+    val sv = Suggest.version.intValue
+    val suggestions by produceState(emptyList<Suggest.Item>(), tick, sv, rules) {
+        value = withContext(Dispatchers.IO) { Suggest.find(ctx) }
+    }
     @Suppress("UNUSED_VARIABLE") val bv = Batches.version.intValue
     val waiting = remember(bv, tick) { Batches.pending(ctx).size }
     val access = hasAccess(ctx)
@@ -140,6 +151,14 @@ fun RulesScreen(modifier: Modifier, onEdit: (String) -> Unit, onNew: () -> Unit,
             }
 
             if (!access) item { AccessCard() }
+
+            items(suggestions, key = { "suggest:" + it.pkg }) { s ->
+                SuggestionCard(
+                    s,
+                    onAdd = { Store.save(Rule(apps = listOf(s.pkg), action = Suggest.action())) },
+                    onEditFirst = { onSuggested(s.pkg, Suggest.action()) },
+                )
+            }
 
             if (rules.isEmpty()) {
                 item { EmptyRules(onNew) }
@@ -400,4 +419,35 @@ fun RenameDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Uni
         confirmButton = { TextButton(onClick = { onSave(name.trim()) }) { Text(stringResource(R.string.save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** "This app sends a lot and you hardly open it": a rule to add with one tap, or to edit first. */
+@Composable
+private fun SuggestionCard(s: Suggest.Item, onAdd: () -> Unit, onEditFirst: () -> Unit) {
+    val ctx = LocalContext.current
+    val a = Suggest.action()
+    PlainCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(s.pkg, 32.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(stringResource(R.string.sugg_title), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        Gap(6.dp)
+        Text(
+            stringResource(R.string.sugg_body, s.app, s.posted, s.days, s.opened, s.swiped),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Gap(10.dp)
+        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.sugg_add, Sentence.hhmm(a.times[0]), Sentence.hhmm(a.times[1])))
+        }
+        OutlinedButton(onClick = onEditFirst, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.sugg_edit))
+        }
+        Row {
+            TextButton(onClick = { Suggest.notNow(ctx, s.pkg) }) { Text(stringResource(R.string.sugg_not_now)) }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { Suggest.never(ctx, s.pkg) }) { Text(stringResource(R.string.sugg_never)) }
+        }
+    }
 }

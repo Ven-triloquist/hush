@@ -97,7 +97,7 @@ import kotlin.math.roundToInt
 /** Builds a rule as a sentence; each coloured part opens a sheet to change it. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, onDone: () -> Unit) {
+fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, startAction: Action? = null, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val existing = remember(ruleId) { ruleId?.let { Store.rule(it) } }
     var apps by remember { mutableStateOf(existing?.apps ?: listOfNotNull(pkg)) }
@@ -108,7 +108,7 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, onD
     }
     var filter by remember { mutableStateOf(existing?.filter ?: suggestions.firstOrNull()?.let { Filter(words = listOf(it)) }) }
     var conditions by remember { mutableStateOf(existing?.conditions ?: emptyList()) }
-    var action by remember { mutableStateOf(existing?.action) }
+    var action by remember { mutableStateOf(existing?.action ?: startAction) }
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var sheet by remember { mutableStateOf<String?>(null) }
     val cat = action?.type?.category ?: Category.SILENCE

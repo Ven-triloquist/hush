@@ -137,6 +137,12 @@
     <string name="rules_search">Regels zoeken</string>
     <string name="clear_search">Zoekopdracht wissen</string>
     <string name="rules_search_none">Geen regel past bij “%1$s”.</string>
+    <string name="sugg_title">Suggestie</string>
+    <string name="sugg_body">%1$s stuurde %2$d meldingen in de afgelopen %3$d dagen. Je opende er %4$d en veegde er %5$d weg zonder te openen.</string>
+    <string name="sugg_add">Vasthouden tot %1$s of %2$s</string>
+    <string name="sugg_edit">Eerst aanpassen</string>
+    <string name="sugg_not_now">Nu niet</string>
+    <string name="sugg_never">Nooit voor deze app</string>
     <string name="new_rule">Nieuwe regel</string>
     <string name="edit_rule">Regel bewerken</string>
     <string name="rule_off">Uit</string>
@@ -337,6 +343,11 @@
     <string name="hist_matched">Alleen bewaren wat een regel afhandelde</string>
     <string name="hist_off">Niets bewaren</string>
     <string name="hist_clear">Geschiedenis wissen</string>
+    <string name="set_suggest">Regelsuggesties</string>
+    <string name="suggest_on">Regels voorstellen</string>
+    <string name="suggest_help">Toont een kaart op de pagina Regels voor apps die veel sturen en die je meestal wegveegt zonder te openen. Nooit als melding. Hush telt alleen welke app, wanneer, en of je hem opende of wegveegde, 14 dagen lang. Uitzetten wist die tellingen.</string>
+    <string name="suggest_reset">Weggeklikte suggesties weer tonen (%1$d)</string>
+    <string name="suggest_reset_done">Weggeklikte suggesties kunnen weer verschijnen</string>
     <string name="hist_clear_body">Alle bewaarde meldingen worden uit Hush verwijderd. Je regels blijven.</string>
     <string name="set_backup">Back-up</string>
     <string name="backup_help">Bewaar je regels in een bestand, of voeg regels toe uit een bestand.</string>

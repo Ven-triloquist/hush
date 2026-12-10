@@ -53,6 +53,7 @@ import dev.hush.HushListener
 import dev.hush.HushLog
 import dev.hush.R
 import dev.hush.Store
+import dev.hush.Suggest
 import dev.hush.hasAccess
 
 /** Latest release on GitHub (private repo: opens in the browser where you're signed in). */
@@ -139,6 +140,23 @@ fun SettingsScreen(modifier: Modifier, onLog: () -> Unit) {
         SettingRow(stringResource(R.string.speak_voice), stringResource(R.string.speak_voice_help), onClick = {
             runCatching { ctx.startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
         })
+
+        // ---- rule suggestions ----
+        SectionTitle(stringResource(R.string.set_suggest))
+        SettingRow(stringResource(R.string.suggest_on), stringResource(R.string.suggest_help)) {
+            Switch(checked = Store.suggestions, onCheckedChange = {
+                Store.suggestions = it
+                if (!it) History.clearUsage(ctx)
+            })
+        }
+        @Suppress("UNUSED_VARIABLE") val sv = Suggest.version.intValue
+        val dismissed = Suggest.dismissedCount(ctx)
+        if (dismissed > 0) {
+            TextButton(onClick = {
+                Suggest.reset(ctx)
+                Toast.makeText(ctx, ctx.getString(R.string.suggest_reset_done), Toast.LENGTH_SHORT).show()
+            }) { Text(stringResource(R.string.suggest_reset, dismissed)) }
+        }
 
         // ---- history ----
         SectionTitle(stringResource(R.string.set_history))

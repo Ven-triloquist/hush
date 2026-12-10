@@ -38,15 +38,27 @@ object History {
     private var helper: Helper? = null
     private var added = 0
 
-    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, "history.db", null, 1) {
+    /** What the usage table counts per app: a new notification, one you tapped, one you swiped away. */
+    const val POSTED = 0
+    const val OPENED = 1
+    const val SWIPED = 2
+
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, "history.db", null, 2) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE n (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER, pkg TEXT, app TEXT, title TEXT, body TEXT, rules TEXT, outcome TEXT)")
             db.execSQL("CREATE INDEX n_time ON n(time)")
+            createUsage(db)
         }
 
+        /** Version 2 adds the usage table and keeps the history. */
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            db.execSQL("DROP TABLE IF EXISTS n")
-            onCreate(db)
+            if (oldVersion < 2) createUsage(db)
+        }
+
+        private fun createUsage(db: SQLiteDatabase) {
+            // Only app, time and kind: no titles or text. Used for rule suggestions.
+            db.execSQL("CREATE TABLE IF NOT EXISTS u (time INTEGER, pkg TEXT, kind INTEGER)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS u_time ON u(time)")
         }
     }
 
@@ -97,6 +109,39 @@ object History {
             out
         }
     }.getOrDefault(emptyList())
+
+    /** Counts one notification event for rule suggestions (posted, opened or swiped). */
+    fun count(ctx: Context, pkg: String, kind: Int) {
+        val now = System.currentTimeMillis()
+        io.execute {
+            runCatching {
+                val db = db(ctx)
+                db.insert("u", null, ContentValues().apply { put("time", now); put("pkg", pkg); put("kind", kind) })
+                if (added++ % 200 == 0) db.delete("u", "time < ?", arrayOf((now - KEEP_MS).toString()))
+            }
+        }
+    }
+
+    /** Per app since a time: [posted, opened, swiped]. Call off the main thread. */
+    fun usage(ctx: Context, from: Long): Map<String, IntArray> = runCatching {
+        db(ctx).rawQuery("SELECT pkg, kind, COUNT(*) FROM u WHERE time >= ? GROUP BY pkg, kind", arrayOf(from.toString())).use { c ->
+            val out = HashMap<String, IntArray>()
+            while (c.moveToNext()) {
+                val k = c.getInt(1)
+                if (k in 0..2) out.getOrPut(c.getString(0).orEmpty()) { IntArray(3) }[k] = c.getInt(2)
+            }
+            out
+        }
+    }.getOrDefault(emptyMap())
+
+    /** When counting started (the oldest event kept), or null. Call off the main thread. */
+    fun usageStart(ctx: Context): Long? = runCatching {
+        db(ctx).rawQuery("SELECT MIN(time) FROM u", null).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+    }.getOrNull()
+
+    fun clearUsage(ctx: Context) {
+        io.execute { runCatching { db(ctx).delete("u", null, null) } }
+    }
 
     fun clear(ctx: Context) {
         io.execute {

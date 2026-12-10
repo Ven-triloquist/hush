@@ -139,6 +139,12 @@
     <string name="rules_search">Search rules</string>
     <string name="clear_search">Clear search</string>
     <string name="rules_search_none">No rule matches “%1$s”.</string>
+    <string name="sugg_title">Suggestion</string>
+    <string name="sugg_body">%1$s sent %2$d notifications in the last %3$d days. You opened %4$d and swiped %5$d away without opening.</string>
+    <string name="sugg_add">Hold them until %1$s or %2$s</string>
+    <string name="sugg_edit">Edit first</string>
+    <string name="sugg_not_now">Not now</string>
+    <string name="sugg_never">Never for this app</string>
     <string name="new_rule">New rule</string>
     <string name="edit_rule">Edit rule</string>
     <string name="rule_off">Off</string>
@@ -339,6 +345,11 @@
     <string name="hist_matched">Save only the ones a rule handled</string>
     <string name="hist_off">Don’t save anything</string>
     <string name="hist_clear">Clear history</string>
+    <string name="set_suggest">Rule suggestions</string>
+    <string name="suggest_on">Suggest rules</string>
+    <string name="suggest_help">Shows a card on the Rules page for apps that send a lot and that you mostly swipe away without opening. Never as a notification. Hush counts only which app, when, and whether you opened or swiped it, for 14 days. Switching this off deletes those counts.</string>
+    <string name="suggest_reset">Show dismissed suggestions again (%1$d)</string>
+    <string name="suggest_reset_done">Dismissed suggestions can show again</string>
     <string name="hist_clear_body">All saved notifications will be deleted from Hush. Your rules stay.</string>
     <string name="set_backup">Backup</string>
     <string name="backup_help">Save your rules to a file, or add rules from a file.</string>

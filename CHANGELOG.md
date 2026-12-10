@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+- **Rule suggestions**: a card on the Rules page for an app that sends a lot and whose notifications you mostly swipe away without opening (at most two cards, never a notification). **Hold them until 12:00 or 18:00** adds that rule with one tap; **Edit first** opens the editor with it filled in, so you can change anything. **Not now** can come back after two weeks if fresh numbers still show the same; **Never for this app** stays off until you reset it in Settings.
+- Suggestions start after 3 days of counting and look at the last 7 days. Apps that a rule already names are left out.
+- Hush now counts, per app, new notifications and whether you tapped or swiped them (no titles or text), for 14 days. Settings → Rule suggestions switches this off and deletes the counts.
+
 ## 0.2.3
 - History → Summary: tapping an app now shows only that app’s notifications (tap ✕ on “Only …” to see all again). The “Make a rule” button sits next to it.
 - Rules page: a search box (shown once you have two or more rules). It searches each rule’s name and its whole sentence: apps, words, conditions and action.

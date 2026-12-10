@@ -54,6 +54,11 @@ object Store {
         get() { version.intValue; return prefs.getBoolean("speakScreenOn", true) }
         set(v) = prefs.edit().putBoolean("speakScreenOn", v).apply()
 
+    /** Rule suggestions on the Rules page (and counting what they need). Off clears the counts. */
+    var suggestions: Boolean
+        get() { version.intValue; return prefs.getBoolean("suggestions", true) }
+        set(v) = prefs.edit().putBoolean("suggestions", v).apply()
+
     fun soundControlWanted(): Boolean = when (soundControl) {
         "always" -> true
         "off" -> false
