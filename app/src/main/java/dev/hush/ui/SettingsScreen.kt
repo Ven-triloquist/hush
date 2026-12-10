@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.LocaleList
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +20,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,11 +76,12 @@ fun SettingsScreen(modifier: Modifier, onLog: () -> Unit) {
     val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
     val lm = ctx.getSystemService(LocaleManager::class.java)
     val lang = lm.applicationLocales.toLanguageTags().substringBefore('-').ifEmpty { null }
+    val notify = rememberNotify()
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             val ok = runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(Store.exportJson().toByteArray()) } }.isSuccess
-            Toast.makeText(ctx, ctx.getString(if (ok) R.string.backup_saved else R.string.backup_failed), Toast.LENGTH_SHORT).show()
+            notify(ctx.getString(if (ok) R.string.backup_saved else R.string.backup_failed))
         }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -85,16 +90,18 @@ fun SettingsScreen(modifier: Modifier, onLog: () -> Unit) {
                 val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: ""
                 Store.importJson(text)
             }.getOrNull()
-            Toast.makeText(ctx, if (n != null) ctx.getString(R.string.backup_imported, n) else ctx.getString(R.string.backup_bad), Toast.LENGTH_LONG).show()
+            notify(if (n != null) ctx.getString(R.string.backup_imported, n) else ctx.getString(R.string.backup_bad))
         }
     }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        GradientCard(Gradients.settings) {
-            Text(stringResource(R.string.tab_settings), style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.settings_private), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+        // A quiet page header: the colour budget goes to the Rules and History heroes.
+        Text(stringResource(R.string.tab_settings), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.padding(top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Lock, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.settings_private), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Gap(8.dp)
 
         // ---- access ----
         SectionTitle(stringResource(R.string.set_access))
@@ -123,7 +130,7 @@ fun SettingsScreen(modifier: Modifier, onLog: () -> Unit) {
         )
         OutlinedButton(onClick = {
             val r = Alerter.play(ctx, Alerter.default(), force = true)
-            if (r == "silent") Toast.makeText(ctx, ctx.getString(R.string.phone_silent), Toast.LENGTH_SHORT).show()
+            if (r == "silent") notify(ctx.getString(R.string.phone_silent))
         }) { Text(stringResource(R.string.sound_test)) }
 
         // ---- rules trigger on ----
@@ -154,7 +161,7 @@ fun SettingsScreen(modifier: Modifier, onLog: () -> Unit) {
         if (dismissed > 0) {
             TextButton(onClick = {
                 Suggest.reset(ctx)
-                Toast.makeText(ctx, ctx.getString(R.string.suggest_reset_done), Toast.LENGTH_SHORT).show()
+                notify(ctx.getString(R.string.suggest_reset_done))
             }) { Text(stringResource(R.string.suggest_reset, dismissed)) }
         }
 
@@ -241,7 +248,9 @@ fun LogScreen(onBack: () -> Unit) {
     @Suppress("UNUSED_VARIABLE") val v = HushLog.version.intValue
     val text = HushLog.text()
     val scroll = rememberScrollState()
+    val notify = rememberNotify()
     Scaffold(
+        snackbarHost = { LocalSnackbar.current?.let { SnackbarHost(it) } },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.set_log)) },
@@ -249,7 +258,7 @@ fun LogScreen(onBack: () -> Unit) {
                 actions = {
                     TextButton(onClick = {
                         val name = HushLog.saveToDownloads(ctx)
-                        Toast.makeText(ctx, if (name != null) ctx.getString(R.string.log_saved, name) else ctx.getString(R.string.log_save_failed), Toast.LENGTH_LONG).show()
+                        notify(if (name != null) ctx.getString(R.string.log_saved, name) else ctx.getString(R.string.log_save_failed))
                     }) { Text(stringResource(R.string.log_save)) }
                     TextButton(onClick = { HushLog.clear() }) { Text(stringResource(R.string.clear)) }
                 },

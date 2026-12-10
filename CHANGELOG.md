@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1
+- **Easier to read**: white text on the coloured cards now has enough contrast everywhere (the colours are a little deeper). The notification-access card and the rule editor’s sentence card gained the most.
+- **Rule editor**: the top-left button is now ✕, and closing or going back after a change asks before throwing it away. The tappable parts of the sentence are easier to hit, and the notes under it are plain lines instead of a stack of cards. Saving a rule gives a short buzz; the sliders tick as they move.
+- **Rules**: tap anywhere on a rule card to edit it. Each rule shows a small colour dot for its kind of action instead of a letter in a circle. Rules and suggestion cards slide into place when they move, appear or go away.
+- **Loading**: History shows grey placeholder rows while it loads, instead of briefly saying there are no notifications; the counts show “–” until they’re known.
+- Messages like “Backup saved” now show at the bottom of the screen instead of as a pop-up.
+- Calmer Settings header; one corner style across the app; no white flash when Hush opens in dark mode.
+
 ## 0.3.0
 - **Rule suggestions**: a card on the Rules page for an app that sends a lot and whose notifications you mostly swipe away without opening (at most two cards, never a notification). **Hold them until 12:00 or 18:00** adds that rule with one tap; **Edit first** opens the editor with it filled in, so you can change anything. **Not now** can come back after two weeks if fresh numbers still show the same; **Never for this app** stays off until you reset it in Settings.
 - Suggestions start after 3 days of counting and look at the last 7 days. Apps that a rule already names are left out.

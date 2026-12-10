@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window theme only; the UI itself is Compose + Material 3 with the phone's dynamic colours. -->
+    <!-- Window theme only; the UI itself is Compose + Material 3 with Hush's own colours (ui/Theme.kt). -->
     <style name="Theme.Hush" parent="android:Theme.DeviceDefault.DayNight">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/hush_background</item>
     </style>
 </resources>

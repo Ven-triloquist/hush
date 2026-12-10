@@ -1,0 +1,62 @@
+# Hush design
+
+Standing design record. Read this before changing any screen; update it when a decision changes.
+
+## App Read
+APP READ: rules / automation app for Ven, lively-but-tidy language, the main screen answers
+"is Hush running, what did it do today, and what are my rules" at a glance.
+dials: EXPRESSION 5 · MOTION 3 · DENSITY 6 (branded hero cards and categorical colours,
+plain motion, dense rule list)
+network: local-first, no INTERNET permission, offline N/A
+signature element: the violet header card on Rules (status pill + today's counts)
+
+## Dials
+EXPRESSION 5 · MOTION 3 · DENSITY 6. A rules app wants dense lists and clear on/off state;
+colour carries meaning (action categories, warnings) rather than decoration.
+
+## Nav Read
+```
+NAV READ
+destinations (3): Rules · History · Settings        (NavigationBar)
+screens:
+  rules            tab root     → task edit/{id}, task new, task new/{pkg} (full-screen, X + Save)
+  history          tab root     → sheet notification detail → task new/{pkg}
+  settings         tab root     → push log
+  log              push (back arrow)
+entry points: new ← FAB (Rules) · new/{pkg} ← History detail / Summary "Make a rule" / suggestion "Edit first"
+sheets: apps, contains, condition, action (editor); notification detail (History)
+back: system back = top-bar back; editor asks before discarding changes;
+      back on History/Settings returns to Rules (BackHandler in App.kt)
+deep links: none (Hush's own notifications open the original app)
+max taps to any core screen: 2
+```
+
+## Tokens (live in ui/Theme.kt)
+- Accent: violet, primary #6C4DFF light / #A996FF dark
+- Neutrals: violet-tinted greys (background #F6F4FD / #0E0B1F, surfaceContainer, surfaceContainerHigh)
+- Header gradient: #3A2BC9 → #6347EB → #8E3FD6, used on: the Rules header card and the History hero, one per screen
+- Categorical gradients: one per action category (silence, attention, delay, change, dismiss,
+  automation, copy, system), used on the editor's sentence card, the TapPad, pills and dots.
+  `Gradients.solid(c)` is the first stop, for small marks.
+- Warning: `Gradients.warn` (notification-access card); inline warnings use `Note(warn = true)` in the error colour
+- **Contrast rule:** text sits at the top-left, where a linear gradient starts, so the FIRST
+  stop of every gradient must give white text at least 4.5:1 (checked at 0.9 alpha). Captions
+  on gradients use white at 0.9, never lower.
+- Shapes (`HushShapes`): extraSmall 8 (fields) · small 12 (chips, rows) · medium 16 (cards) · large 24 (hero cards, sheets, dialogs)
+- Type: hero number = headlineMedium bold tnum (`BigStat`) · titles = titleMedium · body = bodyMedium · captions = labelMedium
+- Icon style: Filled (`Icons.Default.*`, material-icons-core only)
+
+## Patterns
+- Results and errors while a screen is visible: snackbar via `rememberNotify()`; Toast only from the service.
+- Explanations under a form: `Note(...)` lines with an info icon, not cards.
+- Loading: `SkeletonRow` placeholders and "–" for numbers that aren't known yet.
+- Haptics: `confirmBuzz()` on saving a rule or adding a suggestion, `tick()` on slider steps. Nothing else.
+- Lists animate insert / remove / move with `Modifier.animateItem()`.
+
+## Decisions and exceptions
+- 2026-12-10 Violet brand kept (it matches the icon); exception to the skill's indigo ban.
+- 2026-12-10 Settings stays a bar tab for now (the skill prefers a gear); open for Ven to decide.
+- 2026-12-10 0.3.1: gradient stops deepened for contrast; History/Settings own gradients removed;
+  letter-in-circle markers replaced by a category dot; editor notes became lines.
+- Open: the notification permission is asked on first launch (tell #52); better at the moment a
+  rule first needs Hush's own notifications.

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same as the Compose background, so there's no flash before the first frame. -->
+    <color name="hush_background">#FFF6F4FD</color>
+</resources>

@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
@@ -51,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,12 +74,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.saveable.rememberSaveable
 import dev.hush.norm
 
-/** Today's history, reloaded whenever something new is saved. */
+/** Today's history, reloaded whenever something new is saved; null until the first load is done. */
 @Composable
-fun rememberToday(): List<History.Entry> {
+fun rememberToday(): List<History.Entry>? {
     val ctx = LocalContext.current
     val v = History.version.intValue
-    val list by produceState(emptyList<History.Entry>(), v) {
+    val list by produceState<List<History.Entry>?>(null, v) {
         value = withContext(Dispatchers.IO) { History.since(ctx, Engine.startOfDay(System.currentTimeMillis())) }
     }
     return list
@@ -106,7 +105,7 @@ fun RulesScreen(
     }
     val today = rememberToday()
     val sv = Suggest.version.intValue
-    val suggestions by produceState(emptyList<Suggest.Item>(), tick, sv, rules) {
+    val suggestions by produceState<List<Suggest.Item>?>(null, tick, sv, rules) {
         value = withContext(Dispatchers.IO) { Suggest.find(ctx) }
     }
     @Suppress("UNUSED_VARIABLE") val bv = Batches.version.intValue
@@ -114,12 +113,13 @@ fun RulesScreen(
     val access = hasAccess(ctx)
     val connected = HushListener.connected.value
     val soundOn = HushListener.soundControlActive.value
-    val handled = today.count { it.rules.isNotEmpty() }
+    val handled = today?.count { it.rules.isNotEmpty() }
     val perRule = remember(today) {
         val m = HashMap<String, Int>()
-        today.forEach { e -> e.rules.forEach { m[it] = (m[it] ?: 0) + 1 } }
+        today?.forEach { e -> e.rules.forEach { m[it] = (m[it] ?: 0) + 1 } }
         m
     }
+    val view = LocalView.current
 
     Box(modifier.fillMaxSize()) {
         LazyColumn(
@@ -136,11 +136,12 @@ fun RulesScreen(
                             Color.White.copy(alpha = 0.2f),
                         )
                     }
-                    Text(stringResource(R.string.header_sub), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.header_sub), color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium)
                     Gap(16.dp)
                     Row {
-                        BigStat(today.size.toString(), stringResource(R.string.stat_today), Modifier.weight(1f))
-                        BigStat(handled.toString(), stringResource(R.string.stat_handled), Modifier.weight(1f))
+                        // "–" until today's history has loaded, instead of a 0 that then jumps.
+                        BigStat(today?.size?.toString() ?: "–", stringResource(R.string.stat_today), Modifier.weight(1f))
+                        BigStat(handled?.toString() ?: "–", stringResource(R.string.stat_handled), Modifier.weight(1f))
                         BigStat(waiting.toString(), stringResource(R.string.stat_waiting), Modifier.weight(1f))
                     }
                     if (soundOn) {
@@ -152,10 +153,11 @@ fun RulesScreen(
 
             if (!access) item { AccessCard() }
 
-            items(suggestions, key = { "suggest:" + it.pkg }) { s ->
+            items(suggestions.orEmpty(), key = { "suggest:" + it.pkg }) { s ->
                 SuggestionCard(
                     s,
-                    onAdd = { Store.save(Rule(apps = listOf(s.pkg), action = Suggest.action())) },
+                    Modifier.animateItem(),
+                    onAdd = { Store.save(Rule(apps = listOf(s.pkg), action = Suggest.action())); view.confirmBuzz() },
                     onEditFirst = { onSuggested(s.pkg, Suggest.action()) },
                 )
             }
@@ -171,9 +173,8 @@ fun RulesScreen(
                         trailingIcon = {
                             if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, stringResource(R.string.clear_search)) }
                         },
-                        placeholder = { Text(stringResource(R.string.rules_search)) },
+                        label = { Text(stringResource(R.string.rules_search)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -194,7 +195,7 @@ fun RulesScreen(
                     )
                 }
                 items(found, key = { it.id }) { r ->
-                    RuleCard(r, perRule[r.id] ?: 0, first = r.id == rules.first().id, last = r.id == rules.last().id, onEdit = { onEdit(r.id) }, onSettings = onSettings)
+                    RuleCard(r, perRule[r.id] ?: 0, Modifier.animateItem(), first = r.id == rules.first().id, last = r.id == rules.last().id, onEdit = { onEdit(r.id) }, onSettings = onSettings)
                 }
             }
         }
@@ -232,7 +233,7 @@ fun AccessCard() {
                         ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, cn))
                     }.onFailure { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFFB04A1E)),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Brand.WarnInk),
             ) { Text(stringResource(R.string.access_open)) }
             OutlinedButton(
                 onClick = { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))) },
@@ -270,7 +271,7 @@ private fun EmptyRules(onNew: () -> Unit) {
         ideas.forEach { r ->
             Gap(8.dp)
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Dot(Gradients.solid(r.action.type.category))
@@ -288,7 +289,7 @@ private fun EmptyRules(onNew: () -> Unit) {
 }
 
 @Composable
-private fun RuleCard(r: Rule, matchedToday: Int, first: Boolean, last: Boolean, onEdit: () -> Unit, onSettings: () -> Unit) {
+private fun RuleCard(r: Rule, matchedToday: Int, modifier: Modifier, first: Boolean, last: Boolean, onEdit: () -> Unit, onSettings: () -> Unit) {
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
@@ -297,11 +298,13 @@ private fun RuleCard(r: Rule, matchedToday: Int, first: Boolean, last: Boolean, 
     val cat = r.action.type.category
     val needsSound = r.needsSoundControl() && Store.soundControl == "off"
 
+    // The whole card opens the editor; the switch and the menu keep their own taps.
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer),
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(onClick = onEdit),
     ) {
         Column(
             Modifier
@@ -309,9 +312,7 @@ private fun RuleCard(r: Rule, matchedToday: Int, first: Boolean, last: Boolean, 
                 .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(30.dp).clip(CircleShape).background(Gradients.of(cat)), contentAlignment = Alignment.Center) {
-                    Text(stringResource(Sentence.title(r.action.type)).take(1), color = Color.White, fontWeight = FontWeight.Bold)
-                }
+                Dot(Gradients.solid(cat), 10.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     Sentence.ruleName(ctx, r),
@@ -339,11 +340,9 @@ private fun RuleCard(r: Rule, matchedToday: Int, first: Boolean, last: Boolean, 
                     }
                 }
             }
-            Column(Modifier.clip(RoundedCornerShape(12.dp)).padding(end = 12.dp)) {
+            Column(Modifier.padding(end = 12.dp)) {
                 Gap(4.dp)
-                TextLink(onEdit) {
-                    Text(Sentence.annotated(ctx, r, MaterialTheme.colorScheme.primary), style = MaterialTheme.typography.bodyMedium)
-                }
+                Text(Sentence.annotated(ctx, r, MaterialTheme.colorScheme.primary), style = MaterialTheme.typography.bodyMedium)
                 Gap(8.dp)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
@@ -372,12 +371,6 @@ private fun RuleCard(r: Rule, matchedToday: Int, first: Boolean, last: Boolean, 
             dismissButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-}
-
-/** Makes the sentence tappable to edit the rule. */
-@Composable
-private fun TextLink(onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick)) { content() }
 }
 
 @Composable
@@ -423,10 +416,10 @@ fun RenameDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Uni
 
 /** "This app sends a lot and you hardly open it": a rule to add with one tap, or to edit first. */
 @Composable
-private fun SuggestionCard(s: Suggest.Item, onAdd: () -> Unit, onEditFirst: () -> Unit) {
+private fun SuggestionCard(s: Suggest.Item, modifier: Modifier, onAdd: () -> Unit, onEditFirst: () -> Unit) {
     val ctx = LocalContext.current
     val a = Suggest.action()
-    PlainCard {
+    PlainCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(s.pkg, 32.dp)
             Spacer(Modifier.width(10.dp))

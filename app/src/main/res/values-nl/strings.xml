@@ -389,4 +389,9 @@
     <string name="code_copied_title">Code %1$s gekopieerd</string>
     <string name="code_copied_text">Van %1$s. Plak hem waar je hem nodig hebt.</string>
     <string name="code_copied_public">Code gekopieerd</string>
+    <string name="close">Sluiten</string>
+    <string name="discard_title">Wijzigingen weggooien?</string>
+    <string name="discard_body">Wat je in deze regel hebt veranderd, wordt niet bewaard.</string>
+    <string name="discard">Weggooien</string>
+    <string name="keep_editing">Verder bewerken</string>
 </resources>

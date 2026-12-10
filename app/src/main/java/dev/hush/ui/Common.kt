@@ -3,6 +3,9 @@ package dev.hush.ui
 import android.app.TimePickerDialog
 import android.content.Context
 import android.text.format.DateFormat
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,14 +23,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -36,6 +45,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,12 +59,36 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import dev.hush.Apps
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** The one snackbar host, shared by every screen (each screen's Scaffold shows it). */
+val LocalSnackbar = staticCompositionLocalOf<SnackbarHostState?> { null }
+
+/** Shows a short message at the bottom of the screen (a Toast only if there's no screen). */
+@Composable
+fun rememberNotify(): (String) -> Unit {
+    val host = LocalSnackbar.current
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    return remember(host, scope) {
+        { msg: String ->
+            if (host == null) Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+            else scope.launch {
+                host.currentSnackbarData?.dismiss()
+                host.showSnackbar(msg)
+            }
+        }
+    }
+}
+
+/** Haptics vocabulary: a confirm buzz for a real success, a tick for a slider step. */
+fun View.confirmBuzz() { performHapticFeedback(HapticFeedbackConstants.CONFIRM) }
+fun View.tick() { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
 
 /** A gradient card with white text. */
 @Composable
@@ -66,7 +101,7 @@ fun GradientCard(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(MaterialTheme.shapes.large)
             .background(brush)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(20.dp),
@@ -80,7 +115,7 @@ fun PlainCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, cont
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(16.dp),
@@ -88,12 +123,17 @@ fun PlainCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, cont
     )
 }
 
-/** A big number with a small caption that says what it is. */
+/** A big number with a small caption that says what it is. Tabular figures, so it doesn't jiggle. */
 @Composable
 fun BigStat(value: String, caption: String, modifier: Modifier = Modifier, color: Color = Color.White) {
     Column(modifier) {
-        Text(value, color = color, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
-        Text(caption, color = color.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium)
+        Text(
+            value,
+            color = color,
+            style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Bold,
+        )
+        Text(caption, color = color.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -119,6 +159,38 @@ fun Pill(text: String, bg: Color, fg: Color = Color.White, modifier: Modifier = 
     )
 }
 
+/** A line of explanation with an info icon; with warn, a warning icon in the error colour. */
+@Composable
+fun Note(text: String, warn: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.Top) {
+        Icon(
+            if (warn) Icons.Default.Warning else Icons.Default.Info,
+            null,
+            Modifier.size(18.dp),
+            tint = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (warn) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** A grey placeholder row while a list loads; same shape as the real rows. */
+@Composable
+fun SkeletonRow(height: Dp = 64.dp) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainer),
+    )
+}
+
 /** The app's launcher icon, loaded in the background. */
 @Composable
 fun AppIcon(pkg: String, size: Dp = 36.dp) {
@@ -131,7 +203,7 @@ fun AppIcon(pkg: String, size: Dp = 36.dp) {
     }
 }
 
-/** A coloured circle with a letter, when there's no app icon. */
+/** A small coloured circle (an action category, or a status). */
 @Composable
 fun Dot(color: Color, size: Dp = 12.dp) {
     Box(Modifier.size(size).clip(CircleShape).background(color))
@@ -147,7 +219,7 @@ fun Sheet(onDismiss: () -> Unit, scroll: Boolean = true, content: @Composable Co
             Modifier
                 .fillMaxWidth()
                 .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -173,7 +245,7 @@ fun SettingRow(title: String, body: String? = null, onClick: (() -> Unit)? = nul
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.small)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 10.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

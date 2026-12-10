@@ -9,6 +9,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,9 +48,12 @@ fun App() {
     BackHandler(enabled = stack.isNotEmpty()) { back() }
     BackHandler(enabled = stack.isEmpty() && tab != "rules") { tab = "rules" }
 
+    val snack = remember { SnackbarHostState() }
     val top = stack.lastOrNull()
+    CompositionLocalProvider(LocalSnackbar provides snack) {
     when {
         top == null -> Scaffold(
+            snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
                 NavigationBar {
                     NavigationBarItem(
@@ -87,5 +93,6 @@ fun App() {
         top.startsWith("edit/") -> EditorScreen(ruleId = top.removePrefix("edit/"), pkg = null, onDone = ::back)
         top.startsWith("new/") -> EditorScreen(ruleId = null, pkg = top.removePrefix("new/"), from = draft, startAction = draftAction, onDone = ::back)
         else -> EditorScreen(ruleId = null, pkg = null, onDone = ::back)
+    }
     }
 }

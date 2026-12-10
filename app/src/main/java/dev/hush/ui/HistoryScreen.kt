@@ -62,11 +62,14 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
     /** Tapped an app in Summary: the list shows only that app's notifications. */
     var onlyApp by rememberSaveable { mutableStateOf<String?>(null) }
     val v = History.version.intValue
-    val entries by produceState(emptyList<History.Entry>(), v, days) {
+    // null until the first load is done, so the empty card doesn't flash before the list.
+    val loaded by produceState<List<History.Entry>?>(null, v, days) {
         val from = Engine.startOfDay(System.currentTimeMillis()) - (days - 1) * 24 * 3_600_000L
         value = withContext(Dispatchers.IO) { History.since(ctx, from) }
     }
-    val rules = Store.rules().associateBy { it.id }
+    val entries = loaded.orEmpty()
+    val all = Store.rules()
+    val rules = remember(all) { all.associateBy { it.id } }
     val listed = onlyApp?.let { p -> entries.filter { it.pkg == p } } ?: entries
     val shown = if (newestFirst) listed else listed.reversed()
     val handled = entries.count { it.rules.isNotEmpty() }
@@ -77,17 +80,16 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            GradientCard(Gradients.history) {
-                Text(stringResource(R.string.tab_history), style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
-                Gap(12.dp)
+            GradientCard(Gradients.header) {
+                val ready = loaded != null
                 Row {
-                    BigStat(entries.size.toString(), stringResource(if (days == 1) R.string.stat_today else R.string.stat_week), Modifier.weight(1f))
-                    BigStat(handled.toString(), stringResource(R.string.stat_handled), Modifier.weight(1f))
-                    BigStat(entries.map { it.pkg }.distinct().size.toString(), stringResource(R.string.stat_apps), Modifier.weight(1f))
+                    BigStat(if (ready) entries.size.toString() else "–", stringResource(if (days == 1) R.string.stat_today else R.string.stat_week), Modifier.weight(1f))
+                    BigStat(if (ready) handled.toString() else "–", stringResource(R.string.stat_handled), Modifier.weight(1f))
+                    BigStat(if (ready) entries.map { it.pkg }.distinct().size.toString() else "–", stringResource(R.string.stat_apps), Modifier.weight(1f))
                 }
                 Gap(12.dp)
                 HourBars(entries, days)
-                Text(stringResource(R.string.hours_caption), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
+                Text(stringResource(R.string.hours_caption), color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall)
             }
         }
         item {
@@ -118,7 +120,9 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
                 }
             }
         }
-        if (entries.isEmpty()) {
+        if (loaded == null) {
+            items(4, key = { "skeleton:$it" }) { SkeletonRow() }
+        } else if (entries.isEmpty()) {
             item {
                 PlainCard {
                     Text(stringResource(R.string.history_empty_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -130,11 +134,11 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
                 }
             }
         } else if (view == "summary") {
-            val byApp = entries.groupBy { it.pkg }.map { (pkg, list) -> Triple(pkg, list.first().app, list) }.sortedByDescending { it.third.size }
+            val byApp = remember(entries) { entries.groupBy { it.pkg }.map { (pkg, list) -> Triple(pkg, list.first().app, list) }.sortedByDescending { it.third.size } }
             val max = byApp.maxOfOrNull { it.third.size } ?: 1
             items(byApp, key = { it.first }) { (pkg, app, list) ->
                 val ruled = list.count { it.rules.isNotEmpty() }
-                PlainCard(onClick = { onlyApp = pkg; view = "all" }) {
+                PlainCard(Modifier.animateItem(), onClick = { onlyApp = pkg; view = "all" }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AppIcon(pkg, 32.dp)
                         Spacer(Modifier.width(10.dp))
@@ -143,7 +147,7 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
                     }
                     Gap(6.dp)
                     Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                        Box(Modifier.fillMaxWidth(list.size.toFloat() / max).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(Gradients.history))
+                        Box(Modifier.fillMaxWidth(list.size.toFloat() / max).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.primary))
                     }
                     Gap(4.dp)
                     Text(
@@ -157,8 +161,9 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
             items(shown, key = { it.id }) { e ->
                 Row(
                     Modifier
+                        .animateItem()
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.surfaceContainer)
                         .clickable { open = e }
                         .padding(12.dp),

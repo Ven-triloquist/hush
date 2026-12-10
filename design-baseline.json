@@ -1,0 +1,217 @@
+{
+  "tool": "android-mobile-taste",
+  "version": 1,
+  "date": "2026-12-10",
+  "appVersion": "0.3.1",
+  "pass": "static only (code read + taste_check.py + computed contrast); no phone screenshots",
+  "designScore": "B",
+  "designScoreUncapped": "B+",
+  "slopScore": "A-",
+  "categories": {
+    "navigation": "B",
+    "anatomy": "A-",
+    "typography": "A",
+    "colour": "C",
+    "surfaces": "C+",
+    "states": "B",
+    "interaction": "B",
+    "forms": "A",
+    "performance": "A",
+    "copy": "A"
+  },
+  "findings": [
+    {
+      "id": "FINDING-001",
+      "impact": "high",
+      "category": "colour",
+      "summary": "White text on the light end of gradients fails contrast (1.8 to 2.8:1): editor sentence card, notification-access card, red warning notes, paused pill",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-002",
+      "impact": "medium",
+      "category": "colour",
+      "summary": "White body text at 3.6 to 3.7:1 on the Rules/History/Settings hero cards; CHANGE/AUTOMATION pills at 4.1 to 4.3:1",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-003",
+      "impact": "medium",
+      "category": "colour",
+      "tell": 51,
+      "summary": "Three hero gradients (header, history, settings) plus decorative gradients in the apps sheet and summary bars; every tab opens with the same big title in a gradient card",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-004",
+      "impact": "medium",
+      "category": "navigation",
+      "summary": "Rule editor: back arrow and system back throw away edits without asking; a full-screen task should have X and a discard confirm",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-005",
+      "impact": "medium",
+      "category": "navigation",
+      "tell": 25,
+      "summary": "Settings is a bar tab",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-006",
+      "impact": "medium",
+      "category": "anatomy",
+      "tell": 19,
+      "summary": "Touch targets under 48dp: sentence chips (~32dp tall), word remove button (32dp)",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-007",
+      "impact": "medium",
+      "category": "surfaces",
+      "tell": 11,
+      "summary": "No shape scale: corner radii 8/12/14/16/20/24 set inline, MaterialTheme shapes unset",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-008",
+      "impact": "medium",
+      "category": "surfaces",
+      "tell": 4,
+      "summary": "Letter-in-gradient circle leads every rule card and action row",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-009",
+      "impact": "medium",
+      "category": "surfaces",
+      "tell": 3,
+      "summary": "Editor stacks up to five note cards under the sentence",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-010",
+      "impact": "medium",
+      "category": "states",
+      "tell": 38,
+      "summary": "No loading state: History flashes its empty card, Rules hero shows zeros, suggestion cards pop in",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-011",
+      "impact": "medium",
+      "category": "states",
+      "tell": 32,
+      "summary": "Toasts for results while the screen is visible (backup, import, log saved, suggestions reset, phone silent)",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-012",
+      "impact": "medium",
+      "category": "interaction",
+      "summary": "Rule card: only the sentence opens the editor; the name row and the rest of the card do nothing",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-013",
+      "impact": "medium",
+      "category": "interaction",
+      "summary": "No state-change motion or haptics: no animateItem on move/delete/dismiss, no CONFIRM on save, no CLOCK_TICK on sliders",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-014",
+      "impact": "polish",
+      "category": "typography",
+      "summary": "BigStat uses fontSize = 30.sp and no tabular figures",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-015",
+      "impact": "polish",
+      "category": "colour",
+      "tell": 6,
+      "summary": "Inline Color(0xFFB04A1E) on the access card button",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-016",
+      "impact": "polish",
+      "category": "colour",
+      "tell": 2,
+      "summary": "Violet brand and violet header gradient; deliberate (matches the icon), record as an exception in MOBILE-DESIGN.md",
+      "status": "accepted (recorded in MOBILE-DESIGN.md)"
+    },
+    {
+      "id": "FINDING-017",
+      "impact": "polish",
+      "category": "navigation",
+      "summary": "Tapping the active bar item doesn't scroll to the top",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-018",
+      "impact": "polish",
+      "category": "forms",
+      "tell": 34,
+      "summary": "Search and word fields use a placeholder only",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-019",
+      "impact": "polish",
+      "category": "states",
+      "summary": "Apps sheet shows 'Loading…' text instead of skeleton rows",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-020",
+      "impact": "polish",
+      "category": "performance",
+      "summary": "History grouping and rules map rebuilt on every recomposition; window background not set (possible dark-mode start flash); stale 'dynamic colours' comment in themes.xml",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-021",
+      "impact": "polish",
+      "category": "surfaces",
+      "summary": "Suggestion card has four stacked buttons, taller than any rule card",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-022",
+      "impact": "polish",
+      "category": "interaction",
+      "summary": "Log Clear has no confirm or undo; pause picker is a six-option dialog",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-023",
+      "impact": "polish",
+      "category": "anatomy",
+      "summary": "Sheets use 20dp side padding, screens 16dp",
+      "status": "fixed in 0.3.1"
+    },
+    {
+      "id": "FINDING-024",
+      "impact": "medium",
+      "category": "interaction",
+      "tell": 52,
+      "summary": "Notification permission is requested on first launch instead of when a rule first needs Hush's own notifications",
+      "status": "open"
+    }
+  ],
+  "proposedTells": [
+    "54 WHITE ON THE LIGHT END: white text placed at the start of a linearGradient whose first stop is a light colour; contrast checked at the middle or dark end only"
+  ],
+  "unverified": [
+    "first-impression narration (no rendered screen)",
+    "keyboard on the rule editor",
+    "start-up flash in light and dark",
+    "scroll smoothness of 7-day History",
+    "200% font scale on bar labels, hero stats and sentence chips",
+    "edge-to-edge under status and gesture bars",
+    "Dutch fit on the suggestion card buttons"
+  ],
+  "note": "Scores below are for 0.3.0 as reviewed. Expected after 0.3.1 (static, not yet seen on the phone): designScore A, slopScore A; navigation A-, interaction A-, all others A."
+}

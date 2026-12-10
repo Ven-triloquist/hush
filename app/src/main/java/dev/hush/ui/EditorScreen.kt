@@ -4,7 +4,6 @@ import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -35,7 +34,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -114,12 +119,21 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, sta
     val cat = action?.type?.category ?: Category.SILENCE
     val aged = conditions.any { it.type == CondType.AGE }
     val canSave = action != null && (!aged || action?.type?.worksWhenAged() == true)
+    val view = LocalView.current
+
+    // What the editor opened with, to tell whether closing would throw something away.
+    val start = remember { listOf(apps, filter, conditions, action, name) }
+    val edited = listOf(apps, filter, conditions, action, name) != start
+    var askDiscard by remember { mutableStateOf(false) }
+    fun close() { if (edited) askDiscard = true else onDone() }
+    BackHandler { close() }
 
     fun save() {
         val a = action ?: return
         if (!canSave) return
         val base = existing ?: Rule()
         Store.save(base.copy(apps = apps, filter = filter?.cleaned(), conditions = conditions, action = a, name = name.trim()))
+        view.confirmBuzz()
         onDone()
     }
 
@@ -127,10 +141,11 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, sta
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(if (existing == null) R.string.new_rule else R.string.edit_rule)) },
-                navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) } },
+                navigationIcon = { IconButton(onClick = { close() }) { Icon(Icons.Default.Close, stringResource(R.string.close)) } },
                 actions = { TextButton(onClick = { save() }, enabled = canSave) { Text(stringResource(R.string.save)) } },
             )
         },
+        snackbarHost = { LocalSnackbar.current?.let { SnackbarHost(it) } },
     ) { pad ->
         Column(
             // Edge to edge: make room for the keyboard ourselves, so the focused field scrolls into view.
@@ -138,9 +153,10 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, sta
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             GradientCard(Gradients.of(cat)) {
-                Text(stringResource(R.string.editor_tap_hint), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.editor_tap_hint), color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium)
                 Gap(10.dp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Every chip reserves 48dp of height, so the rows need no extra gap.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Words(stringResource(if (aged) R.string.s_when_aged else R.string.s_when))
                     SentenceChip(Sentence.apps(ctx, apps)) { sheet = "apps" }
                     Words(stringResource(R.string.s_that))
@@ -156,16 +172,11 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, sta
                 }
             }
 
-            if (from != null && existing == null) {
-                PlainCard { Text(stringResource(R.string.note_from_history, from.app), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            if (aged) {
-                PlainCard { Text(stringResource(R.string.note_aged), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
+            // Notes are plain lines with an icon, not a stack of cards; only the action options get a card.
+            if (from != null && existing == null) Note(stringResource(R.string.note_from_history, from.app))
+            if (aged) Note(stringResource(R.string.note_aged))
             val a = action
-            if (a != null && aged && !a.type.worksWhenAged()) {
-                GradientCard(Gradients.bad) { Text(stringResource(R.string.note_aged_action), color = Color.White) }
-            }
+            if (a != null && aged && !a.type.worksWhenAged()) Note(stringResource(R.string.note_aged_action), warn = true)
             if (a != null) {
                 PlainCard {
                     Text(stringResource(Sentence.title(a.type)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -174,17 +185,14 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, sta
                     ActionOptions(a) { action = it }
                 }
                 if (!aged && a.needsSoundControl()) {
-                    if (Store.soundControl == "off") {
-                        GradientCard(Gradients.bad) { Text(stringResource(R.string.note_sound_off), color = Color.White) }
-                    } else {
-                        PlainCard { Text(stringResource(R.string.note_sound), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    }
+                    if (Store.soundControl == "off") Note(stringResource(R.string.note_sound_off), warn = true)
+                    else Note(stringResource(R.string.note_sound))
                 }
                 if (a.type == ActionType.SECRET || a.type == ActionType.STICKY || a.type == ActionType.SNOOZE_BUTTON) {
-                    PlainCard { Text(stringResource(R.string.note_copy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Note(stringResource(R.string.note_copy))
                 }
             } else {
-                PlainCard { Text(stringResource(R.string.editor_pick_action), style = MaterialTheme.typography.bodyMedium) }
+                Note(stringResource(R.string.editor_pick_action))
             }
 
             OutlinedTextField(
@@ -200,6 +208,14 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, sta
             Gap(24.dp)
         }
     }
+
+    if (askDiscard) AlertDialog(
+        onDismissRequest = { askDiscard = false },
+        title = { Text(stringResource(R.string.discard_title)) },
+        text = { Text(stringResource(R.string.discard_body)) },
+        confirmButton = { TextButton(onClick = { askDiscard = false; onDone() }) { Text(stringResource(R.string.discard), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { askDiscard = false }) { Text(stringResource(R.string.keep_editing)) } },
+    )
 
     val s = sheet
     when {
@@ -229,7 +245,7 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, sta
 @Composable
 private fun Words(text: String) {
     text.split(" ").filter { it.isNotEmpty() }.forEach {
-        Text(it, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 4.dp))
+        Text(it, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.heightIn(min = 48.dp).wrapContentHeight())
     }
 }
 
@@ -238,7 +254,9 @@ private fun SentenceChip(text: String, faint: Boolean = false, onClick: () -> Un
     Text(
         text,
         Modifier
-            .clip(RoundedCornerShape(12.dp))
+            // 48dp touch target around a smaller-looking chip.
+            .minimumInteractiveComponentSize()
+            .clip(MaterialTheme.shapes.small)
             .background(Color.White.copy(alpha = if (faint) 0.14f else 0.28f))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -270,22 +288,24 @@ private fun AppsSheet(selected: List<String>, onDismiss: () -> Unit, onDone: (Li
             value = query,
             onValueChange = { query = it },
             leadingIcon = { Icon(Icons.Default.Search, null) },
-            placeholder = { Text(stringResource(R.string.apps_search)) },
+            label = { Text(stringResource(R.string.apps_search)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { chosen = emptySet() }.padding(vertical = 6.dp),
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { chosen = emptySet() }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(Gradients.header))
+            Box(Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Notifications, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            }
             Spacer(Modifier.width(12.dp))
             Text(stringResource(R.string.any_app_long), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Checkbox(checked = chosen.isEmpty(), onCheckedChange = { chosen = emptySet() })
         }
         val list = all
         if (list == null) {
-            Text(stringResource(R.string.loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            repeat(5) { SkeletonRow(48.dp) }
         } else {
             val q = norm(query.trim())
             val shown = if (q.isEmpty()) list else list.filter { norm(it.second).contains(q) || it.first.contains(q) }
@@ -293,7 +313,7 @@ private fun AppsSheet(selected: List<String>, onDismiss: () -> Unit, onDone: (Li
                 items(shown, key = { it.first }) { (p, label) ->
                     fun toggle() { chosen = if (p in chosen) chosen - p else chosen + p }
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { toggle() }.padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { toggle() }.padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AppIcon(p)
@@ -388,7 +408,7 @@ private fun PhraseEditor(f: Filter, onChange: (Filter) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(w, style = MaterialTheme.typography.bodyMedium)
-                    IconButton(onClick = { onChange(f.copy(words = f.words - w)) }, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = { onChange(f.copy(words = f.words - w)) }) {
                         Icon(Icons.Default.Close, stringResource(R.string.remove), Modifier.size(16.dp))
                     }
                 }
@@ -405,7 +425,7 @@ private fun GroupEditor(g: Filter, depth: Int, onChange: (Filter) -> Unit, onRem
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.06f + 0.04f * depth))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -435,7 +455,7 @@ private fun GroupEditor(g: Filter, depth: Int, onChange: (Filter) -> Unit, onRem
                 fun drop() = onChange(g.copy(items = g.items.filterIndexed { j, _ -> j != i }))
                 if (item.kind == FilterKind.PHRASE) {
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(10.dp),
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(10.dp),
                     ) {
                         PhraseEditor(item) { replace(it) }
                         TextButton(onClick = { drop() }) { Text(stringResource(R.string.remove)) }
@@ -549,23 +569,23 @@ private fun ActionSheet(current: ActionType?, aged: Boolean, onDismiss: () -> Un
     Sheet(onDismiss) {
         Text(stringResource(R.string.action_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Category.entries.forEach { cat ->
-            SectionTitle(stringResource(Sentence.category(cat)))
+            // The category's colour sits once on its heading, not on every row.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Dot(Gradients.solid(cat), 10.dp)
+                Spacer(Modifier.width(8.dp))
+                SectionTitle(stringResource(Sentence.category(cat)))
+            }
             ActionType.entries.filter { it.category == cat }.forEach { t ->
                 val usable = t.ready && (!aged || t.worksWhenAged())
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .background(if (t == current) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
                         .then(if (usable) Modifier.clickable { onPick(t) } else Modifier)
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier.size(30.dp).clip(CircleShape).background(Gradients.of(cat)),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(stringResource(Sentence.title(t)).take(1), color = Color.White, fontWeight = FontWeight.Bold) }
-                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             stringResource(Sentence.title(t)),
@@ -589,13 +609,14 @@ private fun ActionSheet(current: ActionType?, aged: Boolean, onDismiss: () -> Un
 @Composable
 private fun ActionOptions(a: Action, onChange: (Action) -> Unit) {
     val ctx = LocalContext.current
+    val view = LocalView.current
     val label = MaterialTheme.typography.labelLarge
     when (a.type) {
         ActionType.COOLDOWN -> {
             Text(stringResource(R.string.opt_quiet_for, a.minutes), style = label)
             Slider(
                 value = a.minutes.toFloat(),
-                onValueChange = { onChange(a.copy(minutes = it.roundToInt().coerceIn(1, 60))) },
+                onValueChange = { val m = it.roundToInt().coerceIn(1, 60); if (m != a.minutes) { view.tick(); onChange(a.copy(minutes = m)) } },
                 valueRange = 1f..60f,
             )
             Choices(listOf(true to stringResource(R.string.opt_per_chat), false to stringResource(R.string.opt_per_app)), a.perChat) {
@@ -632,7 +653,7 @@ private fun ActionOptions(a: Action, onChange: (Action) -> Unit) {
             Text(stringResource(R.string.opt_every_hours, a.hours), style = label)
             Slider(
                 value = a.hours.toFloat(),
-                onValueChange = { onChange(a.copy(hours = it.roundToInt().coerceIn(1, 12))) },
+                onValueChange = { val h = it.roundToInt().coerceIn(1, 12); if (h != a.hours) { view.tick(); onChange(a.copy(hours = h)) } },
                 valueRange = 1f..12f,
                 steps = 10,
             )
@@ -656,7 +677,7 @@ private fun ActionOptions(a: Action, onChange: (Action) -> Unit) {
             Text(stringResource(R.string.opt_remind_times, a.repeats), style = label)
             Slider(
                 value = a.repeats.toFloat(),
-                onValueChange = { onChange(a.copy(repeats = it.roundToInt().coerceIn(1, 20))) },
+                onValueChange = { val n = it.roundToInt().coerceIn(1, 20); if (n != a.repeats) { view.tick(); onChange(a.copy(repeats = n)) } },
                 valueRange = 1f..20f,
             )
         }
@@ -677,6 +698,7 @@ private fun CustomAlertOptions(a: Action, onChange: (Action) -> Unit) {
         }
     }
     val label = MaterialTheme.typography.labelLarge
+    val notify = rememberNotify()
     Text(stringResource(R.string.opt_vibration), style = label)
     val isCustom = a.vibration.startsWith("custom:")
     Choices(
@@ -722,7 +744,7 @@ private fun CustomAlertOptions(a: Action, onChange: (Action) -> Unit) {
     Gap(4.dp)
     OutlinedButton(onClick = {
         val r = Alerter.play(ctx, Alerter.custom(a, Alerter.default()), force = true)
-        if (r == "silent") Toast.makeText(ctx, ctx.getString(R.string.phone_silent), Toast.LENGTH_SHORT).show()
+        if (r == "silent") notify(ctx.getString(R.string.phone_silent))
     }) { Text(stringResource(R.string.test_alert)) }
 }
 
@@ -738,7 +760,7 @@ private fun TapPad(onPattern: (LongArray) -> Unit) {
         Modifier
             .fillMaxWidth()
             .height(110.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(if (holding) Gradients.of(Category.ATTENTION) else Gradients.of(Category.CHANGE))
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {

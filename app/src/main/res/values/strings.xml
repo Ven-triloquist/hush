@@ -391,4 +391,9 @@
     <string name="code_copied_title">Code %1$s copied</string>
     <string name="code_copied_text">From %1$s. Paste it where you need it.</string>
     <string name="code_copied_public">Code copied</string>
+    <string name="close">Close</string>
+    <string name="discard_title">Discard your changes?</string>
+    <string name="discard_body">What you changed in this rule won’t be saved.</string>
+    <string name="discard">Discard</string>
+    <string name="keep_editing">Keep editing</string>
 </resources>
