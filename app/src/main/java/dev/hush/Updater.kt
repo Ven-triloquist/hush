@@ -1,12 +1,25 @@
 package dev.hush
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +30,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.TimeUnit
 
 /**
  * In-app updates from the public GitHub releases: checks the latest release, downloads its APK
@@ -41,6 +55,105 @@ object Updater {
 
     /** What the Settings screen and the home banner show. */
     val state = mutableStateOf<State>(State.Idle)
+
+    const val CH_UPDATES = "updates"
+    /** Tag of the "new version" notification (Hush's listener plays its sound under sound control). */
+    const val TAG_NOTIFY = "update"
+    /** Intent extra: open Settings → Updates (from the notification). */
+    const val EXTRA_OPEN = "dev.hush.open"
+
+    /** True after a tap on the notification (or "Update now"): the app shows Settings → Updates, then clears it. */
+    val openUpdates = mutableStateOf(false)
+    /** The pop-up has been answered (or is not wanted) since the app was opened. */
+    val promptDone = mutableStateOf(false)
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("updater", Context.MODE_PRIVATE)
+
+    /** "Later" in the pop-up: no pop-up for this version again (the card on the Rules page stays). */
+    fun dismissedVersion(ctx: Context): String? = prefs(ctx).getString("dismissedVersion", null)
+    fun dismiss(ctx: Context, version: String) {
+        prefs(ctx).edit().putString("dismissedVersion", version).apply()
+        HushLog.add("Update pop-up: Later for $version")
+    }
+
+    /** The "Updates" channel (normal importance: a sound, no pop-up over other apps). */
+    fun channel(ctx: Context) {
+        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CH_UPDATES, ctx.getString(R.string.ch_updates), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = ctx.getString(R.string.ch_updates_desc)
+            }
+        )
+    }
+
+    /** Checks GitHub every 12 hours in the background, only when there is a network. */
+    fun schedule(ctx: Context) {
+        val req = PeriodicWorkRequestBuilder<UpdateWorker>(12, TimeUnit.HOURS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("update-check", ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+
+    /**
+     * The background check (runs on a worker thread): one call to GitHub, and a notification for a
+     * newer version that hasn't had one yet. Each step it decides is written to the log.
+     */
+    fun backgroundCheck(ctx: Context) {
+        val app = ctx.applicationContext
+        val rel = try {
+            fetchLatest()
+        } catch (e: Exception) {
+            HushLog.add("Update check (background) failed: ${e.message}")
+            return
+        }
+        prefs(app).edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply()
+        val mine = installed(app)
+        if (!newer(rel.version, mine)) {
+            HushLog.add("Update check (background): $mine is the newest")
+            return
+        }
+        Handler(Looper.getMainLooper()).post {
+            val s = state.value
+            if (s !is State.Downloading && s != State.Installing) {
+                lastRelease = rel
+                state.value = State.Available(rel)
+            }
+        }
+        if (prefs(app).getString("notifiedVersion", null) == rel.version) {
+            HushLog.add("Update check (background): ${rel.version} available, already notified")
+            return
+        }
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val allowed = app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
+            nm.areNotificationsEnabled() &&
+            nm.getNotificationChannel(CH_UPDATES)?.importance != NotificationManager.IMPORTANCE_NONE
+        if (!allowed) {
+            HushLog.add("Update check (background): ${rel.version} available, not notified (notifications are off for Hush)")
+            return
+        }
+        val open = PendingIntent.getActivity(
+            app, 1,
+            Intent(app, MainActivity::class.java).putExtra(EXTRA_OPEN, "updates")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val text = app.getString(R.string.update_banner, rel.version)
+        val n = Notification.Builder(app, CH_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle(app.getString(R.string.update_dialog_title))
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        nm.notify(TAG_NOTIFY, 1, n)
+        prefs(app).edit().putString("notifiedVersion", rel.version).apply()
+        HushLog.add("Update check (background): ${rel.version} available, notified")
+    }
+
+    /** Removes the "new version" notification (after the update is installed). */
+    fun clearNotification(ctx: Context) {
+        ctx.getSystemService(NotificationManager::class.java).cancel(TAG_NOTIFY, 1)
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var lastRelease: Release? = null
@@ -67,7 +180,7 @@ object Updater {
         if (!quiet) state.value = State.Checking
         scope.launch {
             val result = runCatching { withContext(Dispatchers.IO) { fetchLatest() } }
-            app.getSharedPreferences("updater", Context.MODE_PRIVATE).edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply()
+            prefs(app).edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply()
             val rel = result.getOrNull()
             state.value = when {
                 rel == null -> {
@@ -86,7 +199,7 @@ object Updater {
 
     /** At most every 12 hours when the app is opened, so the home screen can say an update is waiting. */
     fun checkNowAndThen(ctx: Context) {
-        val at = ctx.getSharedPreferences("updater", Context.MODE_PRIVATE).getLong("updateCheckedAt", 0)
+        val at = prefs(ctx).getLong("updateCheckedAt", 0)
         if (System.currentTimeMillis() - at > 12 * 3600_000L) check(ctx, quiet = true)
     }
 
@@ -223,6 +336,7 @@ object Updater {
             PackageInstaller.STATUS_SUCCESS -> {
                 HushLog.add("Update installed")
                 cleanup(ctx)
+                clearNotification(ctx)
                 state.value = State.Idle
             }
             PackageInstaller.STATUS_FAILURE_ABORTED -> {
@@ -253,5 +367,15 @@ class PackageReplacedReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         HushLog.add("Hush was updated to ${Updater.installed(ctx)}")
         Updater.cleanup(ctx)
+        Updater.clearNotification(ctx)
+    }
+}
+
+/** The 12-hourly background update check. */
+class UpdateWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
+    override fun doWork(): Result {
+        HushLog.init(applicationContext)
+        Updater.backgroundCheck(applicationContext)
+        return Result.success()
     }
 }

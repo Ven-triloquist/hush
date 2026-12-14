@@ -384,6 +384,11 @@
     <string name="allow_installs_button">Allow updates</string>
     <string name="open_github">Release notes on GitHub</string>
     <string name="update_banner">Hush %1$s is available. Tap to update.</string>
+    <string name="update_dialog_title">Update available</string>
+    <string name="update_dialog_body">Version %1$s is ready to install.</string>
+    <string name="later">Later</string>
+    <string name="ch_updates">Updates</string>
+    <string name="ch_updates_desc">A message when a new version of Hush is available (at most once per version)</string>
     <string name="set_advanced">Advanced</string>
     <string name="delete_all">Delete all rules</string>
     <string name="delete_all_body">All %1$d rules will be deleted. This can’t be undone. Export them first if you may want them back.</string>

@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
@@ -21,6 +22,8 @@ class HushApp : Application() {
         Store.init(this)
         HushLog.init(this)
         Own.channels(this)
+        Updater.channel(this)
+        Updater.schedule(this)
     }
 }
 
@@ -39,6 +42,11 @@ class MainActivity : ComponentActivity() {
         // Delete a downloaded update that is no longer needed; ask GitHub at most every 12 hours.
         if (Updater.state.value !is Updater.State.Downloading && Updater.state.value != Updater.State.Installing) Updater.cleanup(this)
         Updater.checkNowAndThen(this)
+        if (savedInstanceState == null) {
+            // A fresh start may show the update pop-up again, unless it came from the update notification.
+            Updater.promptDone.value = false
+            openFrom(intent)
+        }
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -46,6 +54,21 @@ class MainActivity : ComponentActivity() {
             HushTheme {
                 App()
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openFrom(intent)
+    }
+
+    /** The update notification opens Settings → Updates. */
+    private fun openFrom(intent: Intent?) {
+        if (intent == null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+        if (intent.getStringExtra(Updater.EXTRA_OPEN) == "updates") {
+            Updater.promptDone.value = true
+            Updater.openUpdates.value = true
         }
     }
 

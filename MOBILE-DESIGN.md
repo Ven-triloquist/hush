@@ -61,5 +61,8 @@ max taps to any core screen: 2
 - 2026-12-13 0.4.0: in-app updates. "Version available" in Settings is a card in the CHANGE (teal)
   gradient, the only coloured card on that page, and only while an update waits; the Rules page
   shows a plain card with a teal dot that leads there. No new gradient added.
+- 2026-12-13 0.5.0: the user asked for active update prompts (same in PageWatch and WristLink): one
+  notification per version on its own "Updates" channel, and an AlertDialog on app open (Update now /
+  Later). The dialog only shows on the tab screens, never over the rule editor.
 - Open: the notification permission is asked on first launch (tell #52); better at the moment a
   rule first needs Hush's own notifications.

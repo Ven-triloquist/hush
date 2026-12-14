@@ -38,7 +38,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +63,7 @@ import dev.hush.HushLog
 import dev.hush.R
 import dev.hush.Store
 import dev.hush.Suggest
+import dev.hush.Updater
 import dev.hush.hasAccess
 
 @Composable
@@ -90,7 +97,19 @@ fun SettingsScreen(modifier: Modifier, onLog: () -> Unit) {
         }
     }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // Opened from the update notification or pop-up: scroll to Updates once its place is known.
+    val scroll = rememberScrollState()
+    var updatesY by remember { mutableIntStateOf(-1) }
+    val openUpdates = Updater.openUpdates.value
+    LaunchedEffect(openUpdates) {
+        if (openUpdates) {
+            val y = snapshotFlow { updatesY }.first { it >= 0 }
+            scroll.animateScrollTo(y)
+            Updater.openUpdates.value = false
+        }
+    }
+
+    Column(modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // A quiet page header: the colour budget goes to the Rules and History heroes.
         Text(stringResource(R.string.tab_settings), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         Row(Modifier.padding(top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -191,7 +210,7 @@ fun SettingsScreen(modifier: Modifier, onLog: () -> Unit) {
         SettingRow(stringResource(R.string.log_open), stringResource(R.string.log_help), onClick = onLog)
 
         // ---- updates ----
-        SectionTitle(stringResource(R.string.set_updates))
+        SectionTitle(stringResource(R.string.set_updates), Modifier.onGloballyPositioned { updatesY = it.positionInParent().y.toInt() })
         UpdateSection(version)
 
         // ---- danger ----

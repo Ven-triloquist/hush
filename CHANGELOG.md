@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+- **Update notification**: Hush checks GitHub in the background twice a day (only with a network) and sends one notification per new version: “Hush X is available. Tap to update.” Tapping it opens Settings → Updates. It has its own channel, **Updates**, so you can switch it off in Android’s settings. Your rules never mute or hide it, and with sound control on Hush plays its sound itself.
+- **Pop-up when you open Hush**: when a new version is waiting, Hush asks “Update available” with the first lines of what’s new. **Update now** starts the download (or the one-time “Allow updates” step) and shows it in Settings → Updates. **Later** keeps quiet until the next version; the card on the Rules page stays.
+- The update check is still the only thing Hush goes online for.
+
 ## 0.4.0
 - **Updates from inside Hush**: Settings → Updates → **Check for updates** finds a new version on GitHub, downloads it, and hands it to Android to install over this one. Your rules and history stay, and the downloaded file is deleted afterwards, so nothing piles up in Downloads.
 - The first time, Android asks once to **allow updates from Hush** (“Allow from this source”). Android may still show its own confirm screen; later updates can skip it.

@@ -382,6 +382,11 @@
     <string name="allow_installs_button">Updates toestaan</string>
     <string name="open_github">Releaseopmerkingen op GitHub</string>
     <string name="update_banner">Hush %1$s is beschikbaar. Tik om bij te werken.</string>
+    <string name="update_dialog_title">Update beschikbaar</string>
+    <string name="update_dialog_body">Versie %1$s staat klaar om te installeren.</string>
+    <string name="later">Later</string>
+    <string name="ch_updates">Updates</string>
+    <string name="ch_updates_desc">Een melding als er een nieuwe versie van Hush is (hoogstens één keer per versie)</string>
     <string name="set_advanced">Geavanceerd</string>
     <string name="delete_all">Alle regels verwijderen</string>
     <string name="delete_all_body">Alle %1$d regels worden verwijderd. Dit kan niet ongedaan worden gemaakt. Exporteer ze eerst als je ze misschien terug wilt.</string>

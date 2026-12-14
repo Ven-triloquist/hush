@@ -14,6 +14,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import dev.hush.Action
 import dev.hush.History
 import dev.hush.R
+import dev.hush.Updater
 
 /**
  * Three tabs (Rules, History, Settings) and screens on top of them:
@@ -44,6 +49,16 @@ fun App() {
 
     fun go(r: String) { stack = stack + r }
     fun back() { stack = stack.dropLast(1) }
+
+    // The update notification (or "Update now") opens Settings → Updates. An open rule editor stays,
+    // so nothing unsaved is lost; Settings shows when the editor closes.
+    val openUpdates = Updater.openUpdates.value
+    LaunchedEffect(openUpdates) {
+        if (openUpdates) {
+            if (stack.lastOrNull() == "log") stack = emptyList()
+            tab = "settings"
+        }
+    }
 
     BackHandler(enabled = stack.isNotEmpty()) { back() }
     BackHandler(enabled = stack.isEmpty() && tab != "rules") { tab = "rules" }
@@ -94,5 +109,46 @@ fun App() {
         top.startsWith("new/") -> EditorScreen(ruleId = null, pkg = top.removePrefix("new/"), from = draft, startAction = draftAction, onDone = ::back)
         else -> EditorScreen(ruleId = null, pkg = null, onDone = ::back)
     }
+    if (top == null) UpdatePrompt()
     }
+}
+
+/**
+ * Pop-up when the app opens and a new version is waiting. "Later" keeps quiet until a newer
+ * version; the card on the Rules page stays. Tapping outside only closes it until the next start.
+ */
+@Composable
+private fun UpdatePrompt() {
+    val ctx = LocalContext.current
+    val up = Updater.state.value as? Updater.State.Available ?: return
+    if (Updater.promptDone.value || Updater.openUpdates.value) return
+    val version = up.release.version
+    if (Updater.dismissedVersion(ctx) == version) return
+    val notes = up.release.notes.lines()
+        .map { it.trim().removePrefix("- ").replace("**", "") }
+        .filter { it.isNotBlank() && !it.startsWith("#") }
+        .take(3)
+    AlertDialog(
+        onDismissRequest = { Updater.promptDone.value = true },
+        title = { Text(stringResource(R.string.update_dialog_title)) },
+        text = {
+            Text(
+                (listOf(stringResource(R.string.update_dialog_body, version)) + notes.map { "• $it" }).joinToString("\n\n"),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                Updater.promptDone.value = true
+                if (ctx.packageManager.canRequestPackageInstalls()) Updater.update(ctx, up.release)
+                // Settings → Updates shows the download, or the one-time "Allow updates" step.
+                Updater.openUpdates.value = true
+            }) { Text(stringResource(R.string.update_now)) }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                Updater.promptDone.value = true
+                Updater.dismiss(ctx, version)
+            }) { Text(stringResource(R.string.later)) }
+        },
+    )
 }

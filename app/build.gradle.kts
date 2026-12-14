@@ -13,8 +13,8 @@ android {
         minSdk = 33
         targetSdk = 35
         // Bump both for every release; the GitHub workflow publishes a release per versionName.
-        versionCode = 8
-        versionName = "0.4.0"
+        versionCode = 9
+        versionName = "0.5.0"
     }
 
     // CI signs with a fixed key from GitHub secrets, so every new APK installs over the old one.
@@ -67,4 +67,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Only for the 12-hourly update check (same version as PageWatch).
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
 }

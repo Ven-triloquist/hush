@@ -248,7 +248,15 @@ class HushListener : NotificationListenerService() {
     private fun handle(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         val now = System.currentTimeMillis()
         if (sbn.packageName == packageName) {
-            active.add(sbn.key)
+            // Rules never touch Hush's own notifications. Sound control silences every
+            // notification, Hush's own too, so Hush plays the update notification's sound itself.
+            val isNew = active.add(sbn.key)
+            if (isNew && soundActive && sbn.tag == Updater.TAG_NOTIFY) {
+                val r = Ranking()
+                val ch = if (rankingMap?.getRanking(sbn.key, r) == true) r.channel else null
+                val played = Alerter.play(this, Alerter.fromChannel(ch), checkDnd = true)
+                HushLog.add("Update notification sound: $played")
+            }
             val due = snoozedOwn[sbn.id]
             if (due != null && now >= due - 60_000) {
                 snoozedOwn.remove(sbn.id)
