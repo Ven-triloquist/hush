@@ -58,5 +58,8 @@ max taps to any core screen: 2
 - 2026-12-10 Settings stays a bar tab (decided). Without it only Rules and History remain, which is too few for a bar, so a gear would mean no bar at all and History behind a button. Settings also carries live status (access, sound control) that Ven checks often.
 - 2026-12-10 0.3.1: gradient stops deepened for contrast; History/Settings own gradients removed;
   letter-in-circle markers replaced by a category dot; editor notes became lines.
+- 2026-12-13 0.4.0: in-app updates. "Version available" in Settings is a card in the CHANGE (teal)
+  gradient, the only coloured card on that page, and only while an update waits; the Rules page
+  shows a plain card with a teal dot that leads there. No new gradient added.
 - Open: the notification permission is asked on first launch (tell #52); better at the moment a
   rule first needs Hush's own notifications.

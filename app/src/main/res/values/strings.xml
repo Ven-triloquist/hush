@@ -311,7 +311,7 @@
     <string name="o_aged">Showing for %1$s</string>
 
     <!-- settings -->
-    <string name="settings_private">Hush has no internet access. Everything it reads stays on your phone.</string>
+    <string name="settings_private">Everything Hush reads stays on your phone. It only goes online to check GitHub for updates.</string>
     <string name="set_access">Access</string>
     <string name="access_ok">Notification access is on and Hush is connected.</string>
     <string name="access_waiting">Notification access is on; waiting for Android to connect Hush.</string>
@@ -371,8 +371,19 @@
     <string name="log_save_failed">Couldn’t save the log</string>
     <string name="log_empty">Nothing logged yet.</string>
     <string name="set_updates">Updates</string>
-    <string name="updates_body">You have version %1$s. New versions are on GitHub and install over this one.</string>
-    <string name="get_update">Open the latest version</string>
+    <string name="updates_body">Installed: version %1$s. Hush downloads new versions from GitHub and installs them over this one. Your rules and history are kept and the download is deleted afterwards.</string>
+    <string name="check_updates">Check for updates</string>
+    <string name="checking_updates">Checking for updates…</string>
+    <string name="up_to_date">You have the newest version.</string>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_now">Update now</string>
+    <string name="downloading_update">Downloading version %1$s… %2$d%%</string>
+    <string name="installing_update">Installing… Android asks you to confirm.</string>
+    <string name="update_failed">Update did not work: %1$s</string>
+    <string name="allow_installs">Android needs your permission once: switch on “Allow from this source” on the next screen, come back and tap Update now.</string>
+    <string name="allow_installs_button">Allow updates</string>
+    <string name="open_github">Release notes on GitHub</string>
+    <string name="update_banner">Hush %1$s is available. Tap to update.</string>
     <string name="set_advanced">Advanced</string>
     <string name="delete_all">Delete all rules</string>
     <string name="delete_all_body">All %1$d rules will be deleted. This can’t be undone. Export them first if you may want them back.</string>

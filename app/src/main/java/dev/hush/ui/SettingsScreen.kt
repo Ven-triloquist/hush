@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.LocaleManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.LocaleList
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,9 +58,6 @@ import dev.hush.R
 import dev.hush.Store
 import dev.hush.Suggest
 import dev.hush.hasAccess
-
-/** Latest release on GitHub (private repo: opens in the browser where you're signed in). */
-private const val RELEASES_URL = "https://github.com/Ven-triloquist/hush/releases/latest"
 
 @Composable
 fun SettingsScreen(modifier: Modifier, onLog: () -> Unit) {
@@ -196,10 +192,7 @@ fun SettingsScreen(modifier: Modifier, onLog: () -> Unit) {
 
         // ---- updates ----
         SectionTitle(stringResource(R.string.set_updates))
-        Text(stringResource(R.string.updates_body, version), style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL))) }, modifier = Modifier.padding(top = 6.dp)) {
-            Text(stringResource(R.string.get_update))
-        }
+        UpdateSection(version)
 
         // ---- danger ----
         SectionTitle(stringResource(R.string.set_advanced))
@@ -232,7 +225,7 @@ private fun Radio(title: String, body: String?, selected: Boolean, onClick: () -
 
 /** A line that says whether something works, with an optional fix button. */
 @Composable
-private fun StatusLine(ok: Boolean, text: String, onFix: (() -> Unit)? = null) {
+internal fun StatusLine(ok: Boolean, text: String, onFix: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Dot(if (ok) Gradients.solid(dev.hush.Category.CHANGE) else MaterialTheme.colorScheme.error)
         Text(text, Modifier.padding(start = 10.dp).weight(1f), style = MaterialTheme.typography.bodyMedium)

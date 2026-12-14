@@ -6,13 +6,13 @@ Hush can mute, cool down, batch, hide, pin or dismiss notifications, read them a
 remind you, copy verification codes, give them your own vibration pattern, and clean up
 notifications that have been sitting there for hours or days.
 
-Hush has no internet permission: everything it reads stays on the phone.
+Everything Hush reads stays on the phone. It goes online only to check GitHub for a new version and download it (Settings → Updates).
 
 **Status: early version (0.x).** See `CHANGELOG.md` for what each version adds.
 
 ## Install
 1. On your phone, open the **latest release** on the Releases page and download `Hush-<version>.apk`.
-2. Install it (allow installing from your browser when Android asks). New versions install over the old one.
+2. Install it (allow installing from your browser when Android asks). From 0.4.0 on, Settings → Updates downloads and installs new versions over the old one.
 3. Open Hush and tap **Open settings** to switch on notification access. If the switch is greyed out
    (“Restricted setting”), go to **App info → ⋮ → Allow restricted settings** first. Android does this
    for apps that weren’t installed from the Play Store.

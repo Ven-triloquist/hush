@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+- **Updates from inside Hush**: Settings → Updates → **Check for updates** finds a new version on GitHub, downloads it, and hands it to Android to install over this one. Your rules and history stay, and the downloaded file is deleted afterwards, so nothing piles up in Downloads.
+- The first time, Android asks once to **allow updates from Hush** (“Allow from this source”). Android may still show its own confirm screen; later updates can skip it.
+- When a new version is waiting, the Rules page shows a small card that takes you to it. Hush checks quietly at most every 12 hours when you open it.
+- Hush now has internet access, used only for this: asking GitHub for the newest version and downloading it. Your notifications, rules and history still never leave the phone.
+
 ## 0.3.1
 - **Easier to read**: white text on the coloured cards now has enough contrast everywhere (the colours are a little deeper). The notification-access card and the rule editor’s sentence card gained the most.
 - **Rule editor**: the top-left button is now ✕, and closing or going back after a change asks before throwing it away. The tappable parts of the sentence are easier to hit, and the notes under it are plain lines instead of a stack of cards. Saving a rule gives a short buzz; the sliders tick as they move.

@@ -65,6 +65,8 @@ import dev.hush.R
 import dev.hush.Rule
 import dev.hush.Suggest
 import dev.hush.Store
+import dev.hush.Updater
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import dev.hush.clock
 import dev.hush.hasAccess
 import kotlinx.coroutines.Dispatchers
@@ -151,6 +153,10 @@ fun RulesScreen(
                 }
             }
 
+            (Updater.state.value as? Updater.State.Available)?.let { up ->
+                item(key = "update") { UpdateBanner(up.release.version, onSettings) }
+            }
+
             if (!access) item { AccessCard() }
 
             items(suggestions.orEmpty(), key = { "suggest:" + it.pkg }) { s ->
@@ -207,6 +213,22 @@ fun RulesScreen(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
         )
+    }
+}
+
+/** A new version is on GitHub: tap to go to Settings → Updates. */
+@Composable
+private fun UpdateBanner(version: String, onSettings: () -> Unit) {
+    PlainCard(onClick = onSettings) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Dot(Gradients.solid(dev.hush.Category.CHANGE), 10.dp)
+            Text(
+                stringResource(R.string.update_banner, version),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(start = 10.dp).weight(1f),
+            )
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

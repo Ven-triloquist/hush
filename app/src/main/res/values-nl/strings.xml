@@ -309,7 +309,7 @@
     <string name="o_aged">Stond er al %1$s</string>
 
     <!-- settings -->
-    <string name="settings_private">Hush heeft geen internettoegang. Alles wat het leest, blijft op je telefoon.</string>
+    <string name="settings_private">Alles wat Hush leest, blijft op je telefoon. Het gaat alleen online om op GitHub naar updates te zoeken.</string>
     <string name="set_access">Toegang</string>
     <string name="access_ok">Meldingstoegang staat aan en Hush is verbonden.</string>
     <string name="access_waiting">Meldingstoegang staat aan; wachten tot Android Hush verbindt.</string>
@@ -369,8 +369,19 @@
     <string name="log_save_failed">Kon het logboek niet bewaren</string>
     <string name="log_empty">Nog niets in het logboek.</string>
     <string name="set_updates">Updates</string>
-    <string name="updates_body">Je hebt versie %1$s. Nieuwe versies staan op GitHub en installeren over deze heen.</string>
-    <string name="get_update">Nieuwste versie openen</string>
+    <string name="updates_body">Geïnstalleerd: versie %1$s. Hush downloadt nieuwe versies van GitHub en installeert ze over deze heen. Je regels en geschiedenis blijven bewaard en de download wordt daarna verwijderd.</string>
+    <string name="check_updates">Zoeken naar updates</string>
+    <string name="checking_updates">Zoeken naar updates…</string>
+    <string name="up_to_date">Je hebt de nieuwste versie.</string>
+    <string name="update_available">Versie %1$s is beschikbaar</string>
+    <string name="update_now">Nu bijwerken</string>
+    <string name="downloading_update">Versie %1$s downloaden… %2$d%%</string>
+    <string name="installing_update">Installeren… Android vraagt je om te bevestigen.</string>
+    <string name="update_failed">Bijwerken is niet gelukt: %1$s</string>
+    <string name="allow_installs">Android heeft één keer je toestemming nodig: zet op het volgende scherm “Toestaan van deze bron” aan, kom terug en tik op Nu bijwerken.</string>
+    <string name="allow_installs_button">Updates toestaan</string>
+    <string name="open_github">Releaseopmerkingen op GitHub</string>
+    <string name="update_banner">Hush %1$s is beschikbaar. Tik om bij te werken.</string>
     <string name="set_advanced">Geavanceerd</string>
     <string name="delete_all">Alle regels verwijderen</string>
     <string name="delete_all_body">Alle %1$d regels worden verwijderd. Dit kan niet ongedaan worden gemaakt. Exporteer ze eerst als je ze misschien terug wilt.</string>
