@@ -36,7 +36,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -62,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import dev.hush.Apps
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,19 +72,31 @@ import kotlinx.coroutines.withContext
 /** The one snackbar host, shared by every screen (each screen's Scaffold shows it). */
 val LocalSnackbar = staticCompositionLocalOf<SnackbarHostState?> { null }
 
+/**
+ * Messages at the bottom of the screen, optionally with one button. It lives at the app level,
+ * so a message (and its button) stays when the screen that showed it closes, like the editor.
+ */
+class Notifier(private val host: SnackbarHostState, private val scope: CoroutineScope) {
+    fun show(msg: String, action: String? = null, onAction: () -> Unit = {}) {
+        scope.launch {
+            host.currentSnackbarData?.dismiss()
+            val r = host.showSnackbar(msg, actionLabel = action, duration = if (action != null) SnackbarDuration.Long else SnackbarDuration.Short)
+            if (r == SnackbarResult.ActionPerformed) onAction()
+        }
+    }
+}
+
+val LocalNotifier = staticCompositionLocalOf<Notifier?> { null }
+
 /** Shows a short message at the bottom of the screen (a Toast only if there's no screen). */
 @Composable
 fun rememberNotify(): (String) -> Unit {
-    val host = LocalSnackbar.current
-    val scope = rememberCoroutineScope()
+    val notifier = LocalNotifier.current
     val ctx = LocalContext.current
-    return remember(host, scope) {
+    return remember(notifier) {
         { msg: String ->
-            if (host == null) Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
-            else scope.launch {
-                host.currentSnackbarData?.dismiss()
-                host.showSnackbar(msg)
-            }
+            if (notifier == null) Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+            else notifier.show(msg)
         }
     }
 }

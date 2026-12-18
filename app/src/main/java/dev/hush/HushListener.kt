@@ -132,6 +132,61 @@ class HushListener : NotificationListenerService() {
         return true
     }
 
+    /**
+     * Notifications showing now that this rule would act on: other apps', clearable, not group
+     * summaries, and only for actions that still make sense afterwards (see appliesNow).
+     */
+    fun matchingNow(r: Rule): List<Pair<StatusBarNotification, NotifInfo>> {
+        if (!r.enabled || r.isAged() || !r.action.type.appliesNow()) return emptyList()
+        val showing = runCatching { activeNotifications }.getOrNull() ?: return emptyList()
+        val env = Engine.env(this, currentInterruptionFilter)
+        val rankings = runCatching { currentRanking }.getOrNull()
+        val out = ArrayList<Pair<StatusBarNotification, NotifInfo>>()
+        for (sbn in showing) {
+            if (sbn.packageName == packageName || !sbn.isClearable) continue
+            if (sbn.notification.flags.has(android.app.Notification.FLAG_GROUP_SUMMARY)) continue
+            val ranking = Ranking()
+            val importance = if (rankings?.getRanking(sbn.key, ranking) == true) ranking.importance
+            else NotificationManager.IMPORTANCE_DEFAULT
+            if (importance < Store.minImportance) continue
+            val info = Engine.info(this, sbn, importance)
+            if (Engine.matches(r, info, env)) out += sbn to info
+        }
+        return out
+    }
+
+    /** Runs the rule's action on the notifications showing now. Returns how many it handled. */
+    fun applyNow(r: Rule): Int {
+        val env = Engine.env(this, currentInterruptionFilter)
+        val a = r.action
+        var n = 0
+        for ((sbn, info) in matchingNow(r)) {
+            val result = when (a.type) {
+                ActionType.DISMISS -> {
+                    cancelNotification(sbn.key)
+                    "DISMISS"
+                }
+                ActionType.BATCH, ActionType.BATCH_EVERY -> {
+                    val due = if (a.type == ActionType.BATCH) Engine.nextBatch(env.now, a.times) else Engine.nextEvery(env.now, a.hours)
+                    snoozeNotification(sbn.key, due - env.now)
+                    Batches.add(this, Batches.Entry(sbn.key, info.pkg, info.app, info.title, due))
+                    "BATCH:$due"
+                }
+                ActionType.SECRET, ActionType.STICKY, ActionType.SNOOZE_BUTTON -> {
+                    Own.post(this, sbn, info, a)
+                    cancelNotification(sbn.key)
+                    a.type.name
+                }
+                else -> continue
+            }
+            n++
+            record(info.copy(time = env.now), listOf(r.id), "NOW,$result", force = true)
+        }
+        HushLog.add("${r.name.ifBlank { a.type.name }} run on what's showing: $n handled")
+        if (n > 0) Suggest.used(this, listOf(r.id))
+        return n
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         try {
             handle(sbn, rankingMap)
@@ -198,6 +253,7 @@ class HushListener : NotificationListenerService() {
                 if (f != null && !f.matches(i.haystack)) continue
                 if (!r.conditions.all { it.holds(env) }) { next = minOf(next, retry); continue }
                 Aging.markHandled(this, r.id, sbn.key, sbn.postTime)
+                Suggest.used(this, listOf(r.id))
                 if (applyAged(sbn, i, r, env, ranking)) gone += sbn.key
             }
         }
@@ -307,6 +363,8 @@ class HushListener : NotificationListenerService() {
 
         val env = Engine.env(this, currentInterruptionFilter)
         val rules = if (info.importance >= Store.minImportance) Store.rules().filter { Engine.matches(it, info, env) } else emptyList()
+        // For "rules to clean up": these rules still do something.
+        Suggest.used(this, rules.map { it.id })
 
         var muted = false
         var silent = false

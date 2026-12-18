@@ -1,6 +1,7 @@
 package dev.hush.ui
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -9,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +31,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,6 +77,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.saveable.rememberSaveable
 import dev.hush.norm
+import dev.hush.appliesNow
 
 /** Today's history, reloaded whenever something new is saved; null until the first load is done. */
 @Composable
@@ -109,6 +112,10 @@ fun RulesScreen(
     val sv = Suggest.version.intValue
     val suggestions by produceState<List<Suggest.Item>?>(null, tick, sv, rules) {
         value = withContext(Dispatchers.IO) { Suggest.find(ctx) }
+    }
+    // Rules that may be worth deleting: unused for two weeks, or for an app that's gone.
+    val cleanup by produceState<List<Suggest.Cleanup>?>(null, tick, sv, rules) {
+        value = withContext(Dispatchers.IO) { Suggest.findCleanup(ctx) }
     }
     @Suppress("UNUSED_VARIABLE") val bv = Batches.version.intValue
     val waiting = remember(bv, tick) { Batches.pending(ctx).size }
@@ -168,6 +175,10 @@ fun RulesScreen(
                 )
             }
 
+            items(cleanup.orEmpty(), key = { "cleanup:" + it.rule.id }) { c ->
+                CleanupCard(c, Modifier.animateItem())
+            }
+
             if (rules.isEmpty()) {
                 item { EmptyRules(onNew) }
             } else {
@@ -205,14 +216,6 @@ fun RulesScreen(
                 }
             }
         }
-        ExtendedFloatingActionButton(
-            text = { Text(stringResource(R.string.new_rule)) },
-            icon = { Icon(Icons.Default.Add, null) },
-            onClick = onNew,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-        )
     }
 }
 
@@ -315,6 +318,7 @@ private fun RuleCard(r: Rule, matchedToday: Int, modifier: Modifier, first: Bool
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
+    val notifier = LocalNotifier.current
     val now = System.currentTimeMillis()
     val paused = r.enabled && r.pausedUntil > now
     val cat = r.action.type.category
@@ -353,6 +357,10 @@ private fun RuleCard(r: Rule, matchedToday: Int, modifier: Modifier, first: Bool
                         if (!first) DropdownMenuItem(text = { Text(stringResource(R.string.menu_up)) }, onClick = { menu = false; Store.move(r.id, -1) })
                         if (!last) DropdownMenuItem(text = { Text(stringResource(R.string.menu_down)) }, onClick = { menu = false; Store.move(r.id, 1) })
                         DropdownMenuItem(text = { Text(stringResource(R.string.menu_rename)) }, onClick = { menu = false; dialog = "rename" })
+                        if (r.enabled && !r.isAged() && r.action.type.appliesNow()) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.menu_run_now)) },
+                            onClick = { menu = false; offerRunNow(ctx, notifier, r, quietIfNone = false) },
+                        )
                         DropdownMenuItem(text = { Text(stringResource(R.string.menu_duplicate)) }, onClick = {
                             menu = false
                             Store.duplicate(r.id, ctx.getString(R.string.copy_of, Sentence.ruleName(ctx, r)))
@@ -434,6 +442,64 @@ fun RenameDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Uni
         confirmButton = { TextButton(onClick = { onSave(name.trim()) }) { Text(stringResource(R.string.save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/**
+ * If notifications showing now match the rule, offers to run it on them (a button on the message
+ * at the bottom). Only for actions that still make sense afterwards. quietIfNone: say nothing when
+ * none match (after saving); from the rule's menu, say so.
+ */
+fun offerRunNow(ctx: Context, notifier: Notifier?, r: Rule, quietIfNone: Boolean) {
+    if (notifier == null || r.isAged() || !r.action.type.appliesNow()) return
+    val listener = HushListener.instance
+    val n = listener?.matchingNow(r)?.size ?: 0
+    if (n == 0) {
+        if (!quietIfNone) notifier.show(ctx.getString(if (listener == null) R.string.now_not_connected else R.string.now_none))
+        return
+    }
+    notifier.show(
+        if (n == 1) ctx.getString(R.string.now_match_one) else ctx.getString(R.string.now_match_many, n),
+        ctx.getString(R.string.now_apply),
+    ) {
+        val done = HushListener.instance?.applyNow(r) ?: 0
+        notifier.show(if (done == 1) ctx.getString(R.string.now_done_one) else ctx.getString(R.string.now_done_many, done))
+    }
+}
+
+/** A rule that may be worth deleting: unused for two weeks, or its app is gone. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CleanupCard(c: Suggest.Cleanup, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val notifier = LocalNotifier.current
+    val r = c.rule
+    PlainCard(modifier) {
+        Text(stringResource(R.string.clean_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Gap(6.dp)
+        Text(Sentence.ruleName(ctx, r), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            if (c.gone) stringResource(R.string.clean_gone) else stringResource(R.string.clean_unused, c.days),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Gap(10.dp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                Store.delete(r.id)
+                Suggest.forget(ctx, r.id)
+                notifier?.show(ctx.getString(R.string.clean_deleted), ctx.getString(R.string.undo)) {
+                    Store.save(r)
+                    Suggest.restart(ctx, r.id)
+                }
+            }) { Text(stringResource(R.string.menu_delete)) }
+            if (!c.gone) OutlinedButton(onClick = { Store.update(r.id) { it.copy(enabled = false) } }) {
+                Text(stringResource(R.string.clean_off))
+            }
+            TextButton(onClick = { if (c.gone) Suggest.keepGone(ctx, r.id) else Suggest.restart(ctx, r.id) }) {
+                Text(stringResource(R.string.clean_keep))
+            }
+        }
+    }
 }
 
 /** "This app sends a lot and you hardly open it": a rule to add with one tap, or to edit first. */

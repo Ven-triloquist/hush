@@ -20,12 +20,13 @@ NAV READ
 destinations (3): Rules · History · Settings        (NavigationBar)
 screens:
   rules            tab root     → task edit/{id}, task new, task new/{pkg} (full-screen, X + Save)
-  history          tab root     → sheet notification detail → task new/{pkg}
+  history          tab root     → Summary app tap filters the list (‹ Summary chip; back returns to Summary)
+                                → sheet notification detail → task new/{pkg}
   settings         tab root     → push log
   log              push (back arrow)
 entry points: new ← FAB (Rules) · new/{pkg} ← History detail / Summary "Make a rule" / suggestion "Edit first"
 sheets: apps, contains, condition, action (editor); notification detail (History)
-back: system back = top-bar back; editor asks before discarding changes;
+back: system back = top-bar back; editor asks before discarding changes; History app filter → Summary;
       back on History/Settings returns to Rules (BackHandler in App.kt)
 deep links: none (Hush's own notifications open the original app)
 max taps to any core screen: 2

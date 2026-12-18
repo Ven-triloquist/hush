@@ -2,6 +2,7 @@ package dev.hush
 
 import android.content.Context
 import androidx.compose.runtime.mutableIntStateOf
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 
 /**
@@ -68,5 +69,84 @@ object Suggest {
     fun reset(ctx: Context) {
         prefs(ctx).edit().clear().apply()
         version.intValue++
+    }
+
+    // ---------- rules to clean up ----------
+
+    /** A rule that may be worth deleting: its app is gone, or it hasn't done anything for [days] days. */
+    data class Cleanup(val rule: Rule, val gone: Boolean, val days: Int)
+
+    private const val UNUSED_DAYS = 14
+    private const val HOUR = 3_600_000L
+
+    /** Per rule: "s:<id>" when Hush started watching it, "u:<id>" when it last did something. */
+    private fun use(ctx: Context) = ctx.getSharedPreferences("ruleuse", Context.MODE_PRIVATE)
+    private val lastWrite = ConcurrentHashMap<String, Long>()
+
+    /** These rules acted on a notification. Written at most once an hour per rule. */
+    fun used(ctx: Context, ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val e = use(ctx).edit()
+        var any = false
+        for (id in ids) {
+            if (now - (lastWrite[id] ?: 0L) < HOUR) continue
+            lastWrite[id] = now
+            e.putLong("u:$id", now)
+            any = true
+        }
+        if (any) e.apply()
+    }
+
+    /** Starts the two weeks again: the rule was edited, or "Keep" was tapped. */
+    fun restart(ctx: Context, id: String) {
+        use(ctx).edit().putLong("s:$id", System.currentTimeMillis()).apply()
+        version.intValue++
+    }
+
+    /** The rule was deleted: forget what was kept about it. */
+    fun forget(ctx: Context, id: String) {
+        use(ctx).edit().remove("s:$id").remove("u:$id").apply()
+        prefs(ctx).edit().remove("gone:$id").apply()
+        version.intValue++
+    }
+
+    /** "Keep" on a rule whose app is gone: don't ask again (until reset in Settings). */
+    fun keepGone(ctx: Context, id: String) {
+        prefs(ctx).edit().putLong("gone:$id", Long.MAX_VALUE).apply()
+        version.intValue++
+    }
+
+    /**
+     * Rules to offer for deleting: ones for an app that's no longer installed, and switched-on
+     * rules that haven't done anything for two weeks. Counting starts when Hush first sees a
+     * rule (for rules from before 0.6.0: when 0.6.0 first runs). Call off the main thread.
+     */
+    fun findCleanup(ctx: Context): List<Cleanup> {
+        if (!Store.suggestions) return emptyList()
+        val now = System.currentTimeMillis()
+        val u = use(ctx)
+        val p = prefs(ctx)
+        val e = u.edit()
+        var wrote = false
+        val out = ArrayList<Cleanup>()
+        for (r in Store.rules()) {
+            if (r.apps.isNotEmpty() && r.apps.none { Apps.installed(ctx, it) }) {
+                if (p.getLong("gone:${r.id}", 0) <= now) out += Cleanup(r, gone = true, days = 0)
+                continue
+            }
+            var seen = u.getLong("s:${r.id}", 0)
+            if (seen == 0L) {
+                seen = now
+                e.putLong("s:${r.id}", now)
+                wrote = true
+            }
+            if (!r.enabled || r.pausedUntil > now) continue
+            val last = maxOf(seen, u.getLong("u:${r.id}", 0))
+            val idle = ((now - last) / DAY).toInt()
+            if (idle >= UNUSED_DAYS) out += Cleanup(r, gone = false, days = idle)
+        }
+        if (wrote) e.apply()
+        return out.sortedBy { if (it.gone) 0 else 1 }.take(MAX_SHOWN)
     }
 }

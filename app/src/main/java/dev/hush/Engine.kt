@@ -200,6 +200,11 @@ object Apps {
         return bm
     }
 
+    /** Is this app still on the phone? */
+    fun installed(ctx: Context, pkg: String): Boolean = runCatching {
+        ctx.packageManager.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))
+    }.isSuccess
+
     /** Apps with a launcher icon. */
     fun launchable(ctx: Context): List<String> = runCatching {
         ctx.packageManager.queryIntentActivities(

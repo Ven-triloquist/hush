@@ -251,6 +251,7 @@ object Sentence {
             "REMIND" -> ctx.getString(R.string.o_remind)
             "CUSTOM" -> ctx.getString(R.string.o_custom)
             "FIXED" -> ctx.getString(R.string.o_fixed)
+            "NOW" -> ctx.getString(R.string.o_now)
             "AGED" -> ctx.getString(R.string.o_aged, duration(ctx, c.substringAfter(':').toIntOrNull() ?: 0))
             else -> name
         }

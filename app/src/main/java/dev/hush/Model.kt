@@ -192,6 +192,13 @@ fun ActionType.worksWhenAged(): Boolean = when (this) {
     else -> false
 }
 
+/** Actions that can also be run on notifications already showing (after saving a rule, or from its menu). */
+fun ActionType.appliesNow(): Boolean = when (this) {
+    ActionType.DISMISS, ActionType.BATCH, ActionType.BATCH_EVERY,
+    ActionType.SECRET, ActionType.STICKY, ActionType.SNOOZE_BUTTON -> true
+    else -> false
+}
+
 /** One action with all its options; each type uses only the fields it needs. */
 data class Action(
     val type: ActionType = ActionType.MUTE,

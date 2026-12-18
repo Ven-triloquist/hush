@@ -347,7 +347,7 @@
     <string name="hist_clear">Clear history</string>
     <string name="set_suggest">Rule suggestions</string>
     <string name="suggest_on">Suggest rules</string>
-    <string name="suggest_help">Shows a card on the Rules page for apps that send a lot and that you mostly swipe away without opening. Never as a notification. Hush counts only which app, when, and whether you opened or swiped it, for 14 days. Switching this off deletes those counts.</string>
+    <string name="suggest_help">Shows a card on the Rules page for apps that send a lot and that you mostly swipe away without opening. Never as a notification. Hush counts only which app, when, and whether you opened or swiped it, for 14 days. It also suggests deleting rules that haven’t done anything for two weeks, or whose app is gone. Switching this off deletes those counts.</string>
     <string name="suggest_reset">Show dismissed suggestions again (%1$d)</string>
     <string name="suggest_reset_done">Dismissed suggestions can show again</string>
     <string name="hist_clear_body">All saved notifications will be deleted from Hush. Your rules stay.</string>
@@ -412,4 +412,25 @@
     <string name="discard_body">What you changed in this rule won’t be saved.</string>
     <string name="discard">Discard</string>
     <string name="keep_editing">Keep editing</string>
+    <string name="o_now">Run on one that was already showing</string>
+    <string name="stat_day">notifications that day</string>
+    <string name="range_yesterday">Yesterday</string>
+    <string name="only_handled">Handled only</string>
+    <string name="history_none_handled">No rule handled anything here.</string>
+    <string name="history_none_day">No notifications on this day.</string>
+    <string name="menu_run_now">Run on what’s showing</string>
+    <string name="now_not_connected">Hush isn’t connected to your notifications right now.</string>
+    <string name="now_none">Nothing showing now matches this rule.</string>
+    <string name="now_match_one">1 notification showing now matches this rule</string>
+    <string name="now_match_many">%1$d notifications showing now match this rule</string>
+    <string name="now_apply">Apply</string>
+    <string name="now_done_one">Done: 1 notification handled</string>
+    <string name="now_done_many">Done: %1$d notifications handled</string>
+    <string name="clean_title">Clean up this rule?</string>
+    <string name="clean_gone">The app this rule is for isn’t on your phone anymore.</string>
+    <string name="clean_unused">It’s switched on, but hasn’t done anything in %1$d days.</string>
+    <string name="clean_off">Switch off</string>
+    <string name="clean_keep">Keep</string>
+    <string name="clean_deleted">Rule deleted</string>
+    <string name="undo">Undo</string>
 </resources>

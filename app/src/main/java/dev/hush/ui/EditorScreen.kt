@@ -93,6 +93,7 @@ import dev.hush.History
 import dev.hush.R
 import dev.hush.Rule
 import dev.hush.Store
+import dev.hush.Suggest
 import dev.hush.norm
 import dev.hush.worksWhenAged
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +121,7 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, sta
     val aged = conditions.any { it.type == CondType.AGE }
     val canSave = action != null && (!aged || action?.type?.worksWhenAged() == true)
     val view = LocalView.current
+    val notifier = LocalNotifier.current
 
     // What the editor opened with, to tell whether closing would throw something away.
     val start = remember { listOf(apps, filter, conditions, action, name) }
@@ -132,8 +134,12 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, sta
         val a = action ?: return
         if (!canSave) return
         val base = existing ?: Rule()
-        Store.save(base.copy(apps = apps, filter = filter?.cleaned(), conditions = conditions, action = a, name = name.trim()))
+        val saved = base.copy(apps = apps, filter = filter?.cleaned(), conditions = conditions, action = a, name = name.trim())
+        Store.save(saved)
+        // An edited rule gets two fresh weeks before Hush suggests deleting it.
+        if (existing != null) Suggest.restart(ctx, saved.id)
         view.confirmBuzz()
+        offerRunNow(ctx, notifier, saved, quietIfNone = true)
         onDone()
     }
 

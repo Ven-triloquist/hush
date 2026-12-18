@@ -345,7 +345,7 @@
     <string name="hist_clear">Geschiedenis wissen</string>
     <string name="set_suggest">Regelsuggesties</string>
     <string name="suggest_on">Regels voorstellen</string>
-    <string name="suggest_help">Toont een kaart op de pagina Regels voor apps die veel sturen en die je meestal wegveegt zonder te openen. Nooit als melding. Hush telt alleen welke app, wanneer, en of je hem opende of wegveegde, 14 dagen lang. Uitzetten wist die tellingen.</string>
+    <string name="suggest_help">Toont een kaart op de pagina Regels voor apps die veel sturen en die je meestal wegveegt zonder te openen. Nooit als melding. Hush telt alleen welke app, wanneer, en of je hem opende of wegveegde, 14 dagen lang. Ook stelt Hush voor om regels te verwijderen die twee weken niets deden, of waarvan de app weg is. Uitzetten wist die tellingen.</string>
     <string name="suggest_reset">Weggeklikte suggesties weer tonen (%1$d)</string>
     <string name="suggest_reset_done">Weggeklikte suggesties kunnen weer verschijnen</string>
     <string name="hist_clear_body">Alle bewaarde meldingen worden uit Hush verwijderd. Je regels blijven.</string>
@@ -410,4 +410,25 @@
     <string name="discard_body">Wat je in deze regel hebt veranderd, wordt niet bewaard.</string>
     <string name="discard">Weggooien</string>
     <string name="keep_editing">Verder bewerken</string>
+    <string name="o_now">Toegepast op een melding die er al stond</string>
+    <string name="stat_day">meldingen die dag</string>
+    <string name="range_yesterday">Gisteren</string>
+    <string name="only_handled">Alleen afgehandeld</string>
+    <string name="history_none_handled">Hier heeft geen regel iets afgehandeld.</string>
+    <string name="history_none_day">Geen meldingen op deze dag.</string>
+    <string name="menu_run_now">Toepassen op wat er nu staat</string>
+    <string name="now_not_connected">Hush is nu niet verbonden met je meldingen.</string>
+    <string name="now_none">Niets wat er nu staat past bij deze regel.</string>
+    <string name="now_match_one">1 melding die er nu staat past bij deze regel</string>
+    <string name="now_match_many">%1$d meldingen die er nu staan passen bij deze regel</string>
+    <string name="now_apply">Toepassen</string>
+    <string name="now_done_one">Klaar: 1 melding afgehandeld</string>
+    <string name="now_done_many">Klaar: %1$d meldingen afgehandeld</string>
+    <string name="clean_title">Deze regel opruimen?</string>
+    <string name="clean_gone">De app van deze regel staat niet meer op je telefoon.</string>
+    <string name="clean_unused">Hij staat aan, maar heeft in %1$d dagen niets gedaan.</string>
+    <string name="clean_off">Uitzetten</string>
+    <string name="clean_keep">Houden</string>
+    <string name="clean_deleted">Regel verwijderd</string>
+    <string name="undo">Ongedaan maken</string>
 </resources>

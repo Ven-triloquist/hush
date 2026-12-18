@@ -83,10 +83,13 @@ object History {
     }
 
     /** Entries since a time, newest first. Call off the main thread. */
-    fun since(ctx: Context, from: Long, limit: Int = 3000): List<Entry> = runCatching {
+    fun since(ctx: Context, from: Long, limit: Int = 3000): List<Entry> = between(ctx, from, Long.MAX_VALUE, limit)
+
+    /** Entries from one time up to (not including) another, newest first. Call off the main thread. */
+    fun between(ctx: Context, from: Long, to: Long, limit: Int = 3000): List<Entry> = runCatching {
         db(ctx).rawQuery(
-            "SELECT id, time, pkg, app, title, body, rules, outcome FROM n WHERE time >= ? ORDER BY time DESC LIMIT $limit",
-            arrayOf(from.toString()),
+            "SELECT id, time, pkg, app, title, body, rules, outcome FROM n WHERE time >= ? AND time < ? ORDER BY time DESC LIMIT $limit",
+            arrayOf(from.toString(), to.toString()),
         ).use { c ->
             val out = ArrayList<Entry>(c.count)
             while (c.moveToNext()) {

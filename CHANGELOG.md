@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+- **Run a rule on what’s already showing**: after you save a rule, Hush checks the notifications showing now. If any match, a message at the bottom says how many, with an **Apply** button. It never happens without that tap. The rule’s ⋮ menu has **Run on what’s showing** for later. This works for Dismiss, Batch, Snooze button, Secret and Sticky; sound actions can’t, because those notifications already made their sound.
+- **History, any day**: pick 7 days, Today, Yesterday or any of the 14 days History keeps. **Handled only** shows just what a rule muted, dismissed, batched or hid; the counts at the top follow the day you pick.
+- **Summary fix**: tapping an app no longer switches the top back to “All”. You now see a **‹ Summary** chip next to the app, back goes to Summary, and the list starts at the top.
+- **Rules to clean up**: a card on the Rules page for a switched-on rule that hasn’t done anything in two weeks (**Delete**, **Switch off** or **Keep**), or a rule whose app isn’t on your phone anymore. Delete can be undone from the message at the bottom. Counting starts now for your existing rules, so the first “unused” cards can appear in two weeks. Settings → Rule suggestions switches these off too.
+
 ## 0.5.0
 - **Update notification**: Hush checks GitHub in the background twice a day (only with a network) and sends one notification per new version: “Hush X is available. Tap to update.” Tapping it opens Settings → Updates. It has its own channel, **Updates**, so you can switch it off in Android’s settings. Your rules never mute or hide it, and with sound control on Hush plays its sound itself.
 - **Pop-up when you open Hush**: when a new version is waiting, Hush asks “Update available” with the first lines of what’s new. **Update now** starts the download (or the one-time “Allow updates” step) and shows it in Settings → Updates. **Later** keeps quiet until the next version; the card on the Rules page stays.

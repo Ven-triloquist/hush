@@ -3,7 +3,11 @@ package dev.hush.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -64,11 +68,23 @@ fun App() {
     BackHandler(enabled = stack.isEmpty() && tab != "rules") { tab = "rules" }
 
     val snack = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val notifier = remember { Notifier(snack, scope) }
     val top = stack.lastOrNull()
-    CompositionLocalProvider(LocalSnackbar provides snack) {
+    CompositionLocalProvider(LocalSnackbar provides snack, LocalNotifier provides notifier) {
     when {
         top == null -> Scaffold(
             snackbarHost = { SnackbarHost(snack) },
+            // In the Scaffold (not the Rules page) so messages appear above it instead of under it.
+            floatingActionButton = {
+                if (tab == "rules") ExtendedFloatingActionButton(
+                    text = { Text(stringResource(R.string.new_rule)) },
+                    icon = { Icon(Icons.Default.Add, null) },
+                    onClick = { go("new") },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            },
             bottomBar = {
                 NavigationBar {
                     NavigationBarItem(
