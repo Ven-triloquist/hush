@@ -150,8 +150,15 @@ object Store {
         .put("rules", JSONArray(rules().map { it.toJson() }))
         .toString(2)
 
+    /** skipped: how many rules this version of Hush doesn't know (made by a newer one, or changed by hand). */
+    data class Backup(val rules: List<Rule>, val skipped: Int)
+
     /** The rules in a backup file. Throws when it isn't one. */
-    fun readBackup(text: String): List<Rule> = JSONObject(text).getJSONArray("rules").objects().map { Rule.from(it) }
+    fun readBackup(text: String): Backup {
+        val all = JSONObject(text).getJSONArray("rules")
+        val rules = all.objects().filter { Rule.knows(it) }.map { Rule.from(it) }
+        return Backup(rules, all.length() - rules.size)
+    }
 
     /** Adds rules from a backup; a rule with the same id is replaced. */
     @Synchronized

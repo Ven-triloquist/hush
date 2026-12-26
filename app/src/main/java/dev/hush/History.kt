@@ -35,7 +35,12 @@ object History {
         val raw: String = "",
         /** The phone at that moment: "screen on,in call,do not disturb,ringer,importance". Empty: not saved. */
         val state: String = "",
+        /** Which chat it's from, as a number. Empty: not a chat, or from before 0.8.1. */
+        val chat: String = "",
     ) {
+        /** Entries with the same one belong together; null when nothing says so. */
+        fun thread(): String? = chat.ifEmpty { title }.ifBlank { null }
+
         private fun numbers(): List<Int>? = state.split(',').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 5 }
         fun env(): Env? = numbers()?.let { Env(time, it[0] == 1, it[1] == 1, it[2] == 1, it[3]) }
         fun importance(): Int? = numbers()?.get(4)
@@ -65,6 +70,17 @@ object History {
         return Tally(arrived + alone.values, handled.size)
     }
 
+    /** Puts entries that follow each other and come from one chat (or have one title) together. */
+    fun folds(list: List<Entry>): List<List<Entry>> {
+        val out = ArrayList<ArrayList<Entry>>()
+        for (e in list) {
+            val prev = out.lastOrNull()?.last()
+            if (prev != null && prev.pkg == e.pkg && e.thread() != null && prev.thread() == e.thread()) out.last() += e
+            else out += arrayListOf(e)
+        }
+        return out
+    }
+
     private const val KEEP_MS = 14L * 24 * 3_600_000
     val version = mutableIntStateOf(0)
     private var helper: Helper? = null
@@ -75,20 +91,21 @@ object History {
     const val OPENED = 1
     const val SWIPED = 2
 
-    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, "history.db", null, 3) {
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, "history.db", null, 4) {
         override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL("CREATE TABLE n (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER, pkg TEXT, app TEXT, title TEXT, body TEXT, rules TEXT, outcome TEXT, raw TEXT, state TEXT)")
+            db.execSQL("CREATE TABLE n (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER, pkg TEXT, app TEXT, title TEXT, body TEXT, rules TEXT, outcome TEXT, raw TEXT, state TEXT, chat TEXT)")
             db.execSQL("CREATE INDEX n_time ON n(time)")
             createUsage(db)
         }
 
-        /** Version 2 adds the usage table, version 3 what rule tests need. The history stays. */
+        /** Version 2 adds the usage table, version 3 what rule tests need, version 4 the chat. The history stays. */
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             if (oldVersion < 2) createUsage(db)
             if (oldVersion < 3) {
                 db.execSQL("ALTER TABLE n ADD COLUMN raw TEXT")
                 db.execSQL("ALTER TABLE n ADD COLUMN state TEXT")
             }
+            if (oldVersion < 4) db.execSQL("ALTER TABLE n ADD COLUMN chat TEXT")
         }
 
         private fun createUsage(db: SQLiteDatabase) {
@@ -111,7 +128,7 @@ object History {
                     put("time", e.time); put("pkg", e.pkg); put("app", e.app)
                     put("title", e.title.take(300)); put("body", e.body.take(1000))
                     put("rules", e.rules.joinToString(",")); put("outcome", e.outcome)
-                    put("raw", e.raw.take(2000)); put("state", e.state)
+                    put("raw", e.raw.take(2000)); put("state", e.state); put("chat", e.chat)
                 })
                 if (added++ % 200 == 0) prune(db)
             }
@@ -136,7 +153,7 @@ object History {
     /** Entries from one time up to (not including) another, newest first. Call off the main thread. */
     fun between(ctx: Context, from: Long, to: Long, limit: Int = 3000): List<Entry> = runCatching {
         db(ctx).rawQuery(
-            "SELECT id, time, pkg, app, title, body, rules, outcome, raw, state FROM n WHERE time >= ? AND time < ? ORDER BY time DESC LIMIT $limit",
+            "SELECT id, time, pkg, app, title, body, rules, outcome, raw, state, chat FROM n WHERE time >= ? AND time < ? ORDER BY time DESC LIMIT $limit",
             arrayOf(from.toString(), to.toString()),
         ).use { c ->
             val out = ArrayList<Entry>(c.count)
@@ -145,7 +162,7 @@ object History {
                     id = c.getLong(0), time = c.getLong(1), pkg = c.getString(2).orEmpty(), app = c.getString(3).orEmpty(),
                     title = c.getString(4).orEmpty(), body = c.getString(5).orEmpty(),
                     rules = c.getString(6).orEmpty().split(',').filter { it.isNotEmpty() },
-                    outcome = c.getString(7).orEmpty(), raw = c.getString(8).orEmpty(), state = c.getString(9).orEmpty(),
+                    outcome = c.getString(7).orEmpty(), raw = c.getString(8).orEmpty(), state = c.getString(9).orEmpty(), chat = c.getString(10).orEmpty(),
                 )
             }
             out

@@ -49,8 +49,8 @@ object Updater {
         data class Available(val release: Release) : State
         data class Downloading(val release: Release, val percent: Int) : State
         data object Installing : State
-        /** release: the update that is still waiting, to try again. */
-        data class Failed(val message: String, val release: Release? = null) : State
+        /** text: what went wrong, for the screen (the log has the details). release: the update that is still waiting, to try again. */
+        data class Failed(val text: Int, val release: Release? = null) : State
     }
 
     /** The update that can be installed now, also after a try that failed. */
@@ -193,7 +193,7 @@ object Updater {
                 rel == null -> {
                     HushLog.add("Update check failed: ${result.exceptionOrNull()?.message}")
                     // Quiet: an update that was already found stays.
-                    if (quiet) state.value else State.Failed(result.exceptionOrNull()?.message ?: "?", had)
+                    if (quiet) state.value else State.Failed(updateErrorText(result.exceptionOrNull()), had)
                 }
                 newer(rel.version, installed(app)) -> {
                     lastRelease = rel
@@ -218,11 +218,11 @@ object Updater {
         c.connectTimeout = 15_000
         c.readTimeout = 15_000
         try {
-            if (c.responseCode != 200) throw Exception("GitHub answered ${c.responseCode}")
+            if (c.responseCode != 200) throw UpdateError(R.string.err_github, "GitHub answered ${c.responseCode}")
             val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
             val arr: JSONArray = o.getJSONArray("assets")
             val assets = (0 until arr.length()).map { arr.getJSONObject(it) }
-            val apk = assets.firstOrNull { it.optString("name").endsWith(".apk") } ?: throw Exception("no APK in the latest release")
+            val apk = assets.firstOrNull { it.optString("name").endsWith(".apk") } ?: throw UpdateError(R.string.err_github, "no APK in the latest release")
             return Release(
                 version = o.getString("tag_name").removePrefix("v"),
                 notes = o.optString("body"),
@@ -252,11 +252,18 @@ object Updater {
                 verify(app, file)
                 state.value = State.Installing
                 HushLog.add("Update ${rel.version} downloaded (${file.length() / 1024} KB); starting install")
-                withContext(Dispatchers.IO) { install(app, file) }
+                withContext(Dispatchers.IO) {
+                    try {
+                        install(app, file)
+                    } catch (e: Exception) {
+                        val space = updateErrorText(e) == R.string.err_space
+                        throw UpdateError(if (space) R.string.err_space else R.string.err_install, "install: ${e.message ?: e.javaClass.simpleName}")
+                    }
+                }
             } catch (e: Exception) {
                 HushLog.add("Update failed: ${e.message}")
                 cleanup(app)
-                state.value = State.Failed(e.message ?: e.javaClass.simpleName, rel)
+                state.value = State.Failed(updateErrorText(e), rel)
             }
         }
     }
@@ -270,7 +277,7 @@ object Updater {
         c.connectTimeout = 15_000
         c.readTimeout = 30_000
         try {
-            if (c.responseCode != 200) throw Exception("download failed: ${c.responseCode}")
+            if (c.responseCode != 200) throw UpdateError(R.string.err_github, "download failed: ${c.responseCode}")
             val total = c.contentLengthLong.takeIf { it > 0 } ?: rel.size
             var done = 0L
             var shown = -1
@@ -300,13 +307,13 @@ object Updater {
     private fun verify(ctx: Context, file: File) {
         val pm = ctx.packageManager
         val info = pm.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES)
-            ?: throw Exception("the download is not a valid app")
-        if (info.packageName != ctx.packageName) throw Exception("the download is another app (${info.packageName})")
+            ?: throw UpdateError(R.string.err_download, "the download is not a valid app")
+        if (info.packageName != ctx.packageName) throw UpdateError(R.string.err_download, "the download is another app (${info.packageName})")
         val mine = pm.getPackageInfo(ctx.packageName, 0).longVersionCode
-        if (info.longVersionCode <= mine) throw Exception("the download is not newer than this version")
-        val certs = info.signingInfo?.apkContentsSigners ?: throw Exception("the download is not signed")
+        if (info.longVersionCode <= mine) throw UpdateError(R.string.err_download, "the download is not newer than this version")
+        val certs = info.signingInfo?.apkContentsSigners ?: throw UpdateError(R.string.err_download, "the download is not signed")
         if (certs.none { pm.hasSigningCertificate(ctx.packageName, it.toByteArray(), PackageManager.CERT_INPUT_RAW_X509) }) {
-            throw Exception("the download is signed with another key")
+            throw UpdateError(R.string.err_download, "the download is signed with another key")
         }
     }
 
@@ -356,10 +363,29 @@ object Updater {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "status $status"
                 HushLog.add("Update failed: $msg")
                 cleanup(ctx)
-                state.value = State.Failed(msg, lastRelease)
+                state.value = State.Failed(
+                    when (status) {
+                        PackageInstaller.STATUS_FAILURE_STORAGE -> R.string.err_space
+                        PackageInstaller.STATUS_FAILURE_BLOCKED -> R.string.err_blocked
+                        else -> R.string.err_install
+                    },
+                    lastRelease,
+                )
             }
         }
     }
+}
+
+/** Something Hush itself noticed: text for the screen, message for the log. */
+class UpdateError(val text: Int, message: String) : Exception(message)
+
+/** What went wrong, in the user's language. */
+fun updateErrorText(e: Throwable?): Int = when {
+    e is UpdateError -> e.text
+    e?.message?.contains("ENOSPC") == true -> R.string.err_space
+    e is java.io.IOException -> R.string.err_connection
+    e is org.json.JSONException -> R.string.err_github
+    else -> R.string.err_other
 }
 
 /** Receives the installer's answer for an update started by [Updater]. */

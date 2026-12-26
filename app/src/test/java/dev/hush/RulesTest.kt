@@ -102,6 +102,59 @@ class RulesTest {
     }
 
     @Test
+    fun hiddenMessageStaysHiddenInAnotherRulesCopy() {
+        fun rule(type: ActionType, word: String?, vararg c: Condition) =
+            Rule(filter = word?.let { Filter(words = listOf(it)) }, conditions = c.toList(), action = Action(type))
+        val secret = rule(ActionType.SECRET, "bank")
+        val sticky = rule(ActionType.STICKY, null)
+        fun hidden(vararg r: Rule) = Engine.hiddenBy(r.toList(), "app", "my bank says") != null
+        assertTrue(hidden(secret, sticky))
+        // Sticky on top takes every message, so nothing was hidden; with a condition that isn't certain.
+        assertFalse(hidden(sticky, secret))
+        assertTrue(hidden(rule(ActionType.STICKY, null, Condition(CondType.SCREEN)), secret))
+        assertFalse(hidden(secret.copy(enabled = false), sticky))
+        assertNull(Engine.hiddenBy(listOf(secret), "app", "hello"))
+
+        val hide = { s: String -> if ("bank" in s) "*" else s }
+        assertEquals(listOf("a", "*", "c"), Engine.addLines(emptyList(), listOf("a", "bank 1", "c"), hide))
+        // The next message finds its place after the hidden one.
+        assertEquals(listOf("a", "*", "c", "d"), Engine.addLines(listOf("a", "*", "c"), listOf("a", "bank 1", "c", "d"), hide))
+        // Shown as the newest: it stays readable and isn't added again.
+        assertEquals(listOf("bank 1", "d"), Engine.addLines(listOf("bank 1"), listOf("bank 1", "d"), hide))
+    }
+
+    @Test
+    fun unknownRulesAreSkippedOnImport() {
+        val good = Rule(filter = Filter(words = listOf("x")), conditions = listOf(Condition(CondType.CALL)), action = Action(ActionType.DISMISS))
+        fun changed(from: String, to: String) = good.toJson().toString().replace("\"$from\"", "\"$to\"")
+        val file = listOf(good.toJson().toString(), changed("DISMISS", "TELEPORT"), changed("DISMISS", "ALARM"), changed("CALL", "MOON"), changed("PHRASE", "REGEX"))
+        val b = Store.readBackup("{\"rules\":[" + file.joinToString(",") + "]}")
+        assertEquals(listOf(good), b.rules)
+        assertEquals(4, b.skipped)
+    }
+
+    @Test
+    fun messagesFromOneChatFold() {
+        fun e(id: Long, title: String, chat: String = "", pkg: String = "app") =
+            History.Entry(id = id, time = id, pkg = pkg, app = "", title = title, body = "", rules = emptyList(), outcome = "", chat = chat)
+        fun ids(vararg l: History.Entry) = History.folds(l.toList()).map { f -> f.map { it.id } }
+        // A group chat: another sender in the title, the same chat.
+        assertEquals(listOf(listOf(3L, 2L), listOf(1L)), ids(e(3, "Group: An", "7"), e(2, "Group: Bo", "7"), e(1, "Cas", "8")))
+        assertEquals(listOf(listOf(3L), listOf(2L), listOf(1L)), ids(e(3, "An"), e(2, "An", pkg = "other"), e(1, "An")))
+        // No title and no chat: nothing says they belong together.
+        assertEquals(2, ids(e(2, ""), e(1, "")).size)
+        assertEquals(emptyList<List<Long>>(), ids())
+    }
+
+    @Test
+    fun updateErrorsAreExplained() {
+        assertEquals(R.string.err_connection, updateErrorText(java.net.UnknownHostException("api.github.com")))
+        assertEquals(R.string.err_space, updateErrorText(java.io.IOException("write failed: ENOSPC (No space left on device)")))
+        assertEquals(R.string.err_download, updateErrorText(UpdateError(R.string.err_download, "x")))
+        assertEquals(R.string.err_other, updateErrorText(null))
+    }
+
+    @Test
     fun planWithoutTimeLimitTakesEverything() {
         val far = Restore.Entry(1, "app", "t", "x", 0, due = 9_999_999_999_999L, sticky = false)
         assertEquals(listOf(far) to emptyList<Restore.Entry>(), Restore.plan(listOf(far), emptySet(), Long.MAX_VALUE))

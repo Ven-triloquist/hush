@@ -90,6 +90,18 @@ private fun dayStart(back: Int): Long = Calendar.getInstance().apply {
     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
 }.timeInMillis
 
+/** One row of the list. more: how many follow from the same chat (0: none, or this is one of those). */
+private class ListRow(val e: History.Entry, val fold: Long, val more: Int, val handled: Int, val inner: Boolean)
+
+/** Messages from one chat right after each other become one row; tapped open, the others are listed below it. */
+private fun lines(list: List<History.Entry>, unfolded: List<Long>): List<ListRow> = History.folds(list).flatMap { f ->
+    // The oldest one's id: that stays the same when a new message joins the row.
+    val id = f.minOf { it.id }
+    val rest = f.drop(1)
+    listOf(ListRow(f[0], id, rest.size, History.tally(rest).handled, inner = false)) +
+        if (id in unfolded) rest.map { ListRow(it, id, 0, 0, inner = true) } else emptyList()
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.Entry?) -> Unit, onRule: (id: String) -> Unit) {
@@ -105,6 +117,8 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val searching = query.isNotBlank()
+    /** The chats that are tapped open. */
+    var unfolded by rememberSaveable { mutableStateOf(listOf<Long>()) }
     val list = rememberLazyListState()
     val appsList = rememberLazyListState()
     val dayList = rememberLazyListState()
@@ -162,7 +176,11 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
         else -> dayFormat.format(start)
     }
     val severalDays = day == WEEK || searching
-    val byDay = remember(shown, severalDays) { if (severalDays) shown.groupBy { Engine.startOfDay(it.time) } else emptyMap() }
+    val byDay = remember(shown, severalDays, searching, unfolded) {
+        val days = if (severalDays) shown.groupBy { Engine.startOfDay(it.time) } else mapOf(todayStart to shown)
+        // A search shows every notification it found.
+        days.mapValues { (_, l) -> if (searching) l.map { ListRow(it, it.id, 0, 0, inner = false) } else lines(l, unfolded) }
+    }
 
     Column(modifier.fillMaxSize().imePadding()) {
         if (searchOpen) SearchField(query, stringResource(R.string.history_search), onQuery = { query = it; toTop() }, onClose = ::closeSearch)
@@ -259,9 +277,9 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
                 items(byApp, key = { "app:" + it.first }) { (pkg, last, t) ->
                     AppRow(last, t, max, severalDays, Modifier.animateItem()) { onlyApp = pkg; view = ALL; toTop() }
                 }
-            } else if (severalDays) {
+            } else {
                 byDay.forEach { (start, l) ->
-                    item(key = "day:$start") {
+                    if (severalDays) item(key = "day:$start") {
                         Text(
                             dayName(start),
                             Modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() },
@@ -269,10 +287,23 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    items(l, key = { it.id }) { e -> EntryRow(e, withDay = false, Modifier.animateItem(), inApp = app != null) { open = e } }
+                    items(l, key = { it.e.id }) { line ->
+                        val isOpen = line.fold in unfolded
+                        EntryRow(
+                            line.e,
+                            withDay = false,
+                            Modifier.animateItem().padding(start = if (line.inner) 24.dp else 0.dp),
+                            inApp = app != null,
+                            more = when {
+                                line.more == 0 -> null
+                                isOpen -> stringResource(R.string.fold_less)
+                                line.handled > 0 -> stringResource(R.string.fold_more_handled, line.more, line.handled)
+                                else -> stringResource(R.string.fold_more, line.more)
+                            },
+                            onMore = { unfolded = if (isOpen) unfolded - line.fold else unfolded + line.fold },
+                        ) { open = line.e }
+                    }
                 }
-            } else {
-                items(shown, key = { it.id }) { e -> EntryRow(e, withDay = false, Modifier.animateItem(), inApp = app != null) { open = e } }
             }
         }
     }
@@ -367,11 +398,11 @@ private fun Outcome(code: String) {
 
 /**
  * One notification: its title and text first, then the app and what Hush did with it (or a note instead).
- * inApp: the page is about one app, so its name isn't repeated.
+ * inApp: the page is about one app, so its name isn't repeated. more: the button for the rest of the chat.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EntryRow(e: History.Entry, withDay: Boolean, modifier: Modifier = Modifier, note: String? = null, inApp: Boolean = false, onClick: (() -> Unit)? = null) {
+fun EntryRow(e: History.Entry, withDay: Boolean, modifier: Modifier = Modifier, note: String? = null, inApp: Boolean = false, more: String? = null, onMore: () -> Unit = {}, onClick: (() -> Unit)? = null) {
     Row(
         modifier
             .fillMaxWidth()
@@ -401,6 +432,7 @@ fun EntryRow(e: History.Entry, withDay: Boolean, modifier: Modifier = Modifier, 
                 if (outcome) Outcome(e.outcome)
             }
             if (!note.isNullOrEmpty()) Text(note, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            if (more != null) TextButton(onClick = onMore, contentPadding = PaddingValues(0.dp)) { Text(more) }
         }
     }
 }

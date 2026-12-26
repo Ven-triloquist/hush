@@ -320,6 +320,16 @@ data class Rule(
         .put("action", action.toJson())
 
     companion object {
+        /** Does this version know everything in it? If not, reading it would turn it into another rule. */
+        fun knows(o: JSONObject): Boolean {
+            fun known(f: JSONObject): Boolean = FilterKind.entries.any { it.name == f.optString("kind") } &&
+                f.optJSONArray("items")?.objects().orEmpty().all { known(it) }
+            val type = o.optJSONObject("action")?.optString("type")
+            return ActionType.entries.any { it.ready && it.name == type } &&
+                o.optJSONArray("conditions")?.objects().orEmpty().all { c -> CondType.entries.any { it.name == c.optString("type") } } &&
+                o.optJSONObject("filter")?.let { known(it) } != false
+        }
+
         fun from(o: JSONObject): Rule = Rule(
             id = o.optString("id").ifEmpty { UUID.randomUUID().toString() },
             name = o.optString("name"),

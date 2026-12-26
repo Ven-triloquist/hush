@@ -27,7 +27,7 @@ object Restore {
     }
 
     const val TAG = "restored"
-    /** Android shows at most 50 notifications per app; this leaves room for Hush's own. */
+    /** How many are saved. (Android's limit of 50 per app doesn't count for apps with notification access.) */
     const val MAX = 40
     private const val SHOWING = "showing"
     private const val WAITING = "waiting"

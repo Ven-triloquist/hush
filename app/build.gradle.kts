@@ -13,8 +13,8 @@ android {
         minSdk = 33
         targetSdk = 35
         // Bump both for every release; the GitHub workflow publishes a release per versionName.
-        versionCode = 14
-        versionName = "0.8.0"
+        versionCode = 15
+        versionName = "0.8.1"
     }
 
     // CI signs with a fixed key from GitHub secrets, so every new APK installs over the old one.
@@ -70,4 +70,6 @@ dependencies {
     // Only for the 12-hourly update check (same version as PageWatch).
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     testImplementation("junit:junit:4.13.2")
+    // Android's own JSON classes are empty stubs in unit tests.
+    testImplementation("org.json:json:20240303")
 }

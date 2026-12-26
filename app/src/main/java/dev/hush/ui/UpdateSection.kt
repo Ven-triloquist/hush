@@ -83,7 +83,7 @@ fun UpdateSection(version: String) {
                 Updater.State.Installing -> Busy(stringResource(R.string.installing_update))
                 Updater.State.Checking -> Busy(stringResource(R.string.checking_updates))
                 is Updater.State.Failed -> {
-                    Text(stringResource(R.string.update_failed, st.message), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(st.text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     st.release?.let { rel ->
                         Text(stringResource(R.string.update_available, rel.version), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
                         Button(onClick = { install(rel) }, modifier = Modifier.padding(top = 6.dp)) { Text(stringResource(R.string.try_again)) }

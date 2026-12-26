@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.1
+- **History** puts messages from one chat that follow each other in one row. Tap **Show 4 more** to see the others. A search still shows every message it finds.
+- **Hidden stays hidden**: a message hidden by a Secret rule no longer shows up in the copy another rule makes of a later message in that chat.
+- **After a restart** Hush’s own pinned and changed copies come back first, also when there were a lot of notifications.
+- **Import** skips rules this version of Hush doesn’t know and tells you how many. They used to turn into Mute rules.
+- **Updates**: when something goes wrong, Hush says what in your own language.
+
 ## 0.8.0
 **New pages**
 - **History**: the days stay on top, with search behind the magnifying glass. Each notification starts with its own title and text; below that are the app and what Hush did. **All**, **Handled** and **Apps** replace the old chips. Tap an app and the numbers and hours are about that app only. In a notification’s details, tap a rule’s name to open it.

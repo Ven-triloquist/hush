@@ -61,7 +61,6 @@ import dev.hush.HushListener
 import dev.hush.HushLog
 import dev.hush.Own
 import dev.hush.R
-import dev.hush.Rule
 import dev.hush.Store
 import dev.hush.Suggest
 import dev.hush.Updater
@@ -80,7 +79,7 @@ fun SettingsScreen(modifier: Modifier, open: String?, onOpened: () -> Unit, onLo
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<String?>(null) }
     /** Read from a backup file, waiting for a yes. */
-    var incoming by remember { mutableStateOf<List<Rule>?>(null) }
+    var incoming by remember { mutableStateOf<Store.Backup?>(null) }
     val version = remember { Updater.installed(ctx) }
     val lm = ctx.getSystemService(LocaleManager::class.java)
     val lang = lm.applicationLocales.toLanguageTags().substringBefore('-').ifEmpty { null }
@@ -102,8 +101,12 @@ fun SettingsScreen(modifier: Modifier, open: String?, onOpened: () -> Unit, onLo
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            incoming = runCatching { Store.readBackup(ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }) }.getOrNull()
-            if (incoming == null) notify(ctx.getString(R.string.backup_bad))
+            val b = runCatching { Store.readBackup(ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }) }.getOrNull()
+            when {
+                b == null -> notify(ctx.getString(R.string.backup_bad))
+                b.rules.isEmpty() -> notify(ctx.getString(if (b.skipped > 0) R.string.import_unknown else R.string.import_empty))
+                else -> incoming = b
+            }
         }
     }
 
@@ -308,7 +311,8 @@ fun SettingsScreen(modifier: Modifier, open: String?, onOpened: () -> Unit, onLo
             History.clearUsage(ctx)
         }
     }
-    incoming?.let { l ->
+    incoming?.let { b ->
+        val l = b.rules
         val have = Store.rules().map { it.id }.toSet()
         val replaces = l.count { it.id in have }
         Confirm(
@@ -316,6 +320,7 @@ fun SettingsScreen(modifier: Modifier, open: String?, onOpened: () -> Unit, onLo
             listOfNotNull(
                 stringResource(R.string.import_new, l.size - replaces),
                 if (replaces > 0) stringResource(R.string.import_replace, replaces) else null,
+                if (b.skipped > 0) stringResource(R.string.import_skipped, b.skipped) else null,
             ).joinToString("\n"),
             R.string.import_do,
             { incoming = null },

@@ -351,7 +351,6 @@
     <string name="update_now">Update now</string>
     <string name="downloading_update">Downloading version %1$s… %2$d%%</string>
     <string name="installing_update">Installing… Android asks you to confirm.</string>
-    <string name="update_failed">Update did not work: %1$s</string>
     <string name="allow_installs">Android needs your permission once: switch on “Allow from this source” on the next screen, come back and tap Update now.</string>
     <string name="allow_installs_button">Allow updates</string>
     <string name="open_github">Release notes</string>
@@ -538,4 +537,20 @@
         <item quantity="one">%1$d rule imported</item>
         <item quantity="other">%1$d rules imported</item>
     </plurals>
+
+    <!-- 0.8.1 -->
+    <string name="secret_line">Hidden message</string>
+    <string name="import_skipped">Skipped, because this version of Hush doesn’t know them: %1$d</string>
+    <string name="import_unknown">This version of Hush doesn’t know the rules in that file. Update Hush and try again.</string>
+    <string name="import_empty">There are no rules in that file.</string>
+    <string name="fold_more">Show %1$d more</string>
+    <string name="fold_more_handled">Show %1$d more · %2$d handled</string>
+    <string name="fold_less">Show less</string>
+    <string name="err_connection">No connection to GitHub. Check your internet and try again.</string>
+    <string name="err_github">GitHub isn’t giving a usable answer right now. Try again later.</string>
+    <string name="err_download">The downloaded file isn’t a valid Hush update, so it wasn’t installed.</string>
+    <string name="err_space">There isn’t enough free space on your phone for the update.</string>
+    <string name="err_blocked">Your phone blocked the update.</string>
+    <string name="err_install">Android couldn’t install the update. Try again.</string>
+    <string name="err_other">Something went wrong with the update. The log in Settings has the details.</string>
 </resources>

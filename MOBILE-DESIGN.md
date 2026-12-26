@@ -80,5 +80,7 @@ max taps to any core screen: 2
   the full sentence stays in the editor. Suggestions moved from cards in the list to one row with a sheet.
   Settings help moved into the sheets. A rule that shows a copy leaves the original alone while Hush may not
   show notifications (outcome NOSHOW), and still wins from the rules below it.
+- 2026-12-26 0.8.1: consecutive History rows of one chat fold into the newest one, with a text button for the rest
+  (indented 24dp when open). Not while searching.
 - Open: the notification permission is asked on first launch (tell #52); better at the moment a
   rule first needs Hush's own notifications.

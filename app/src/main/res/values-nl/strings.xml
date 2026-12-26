@@ -349,7 +349,6 @@
     <string name="update_now">Nu bijwerken</string>
     <string name="downloading_update">Versie %1$s downloaden… %2$d%%</string>
     <string name="installing_update">Installeren… Android vraagt je om te bevestigen.</string>
-    <string name="update_failed">Bijwerken is niet gelukt: %1$s</string>
     <string name="allow_installs">Android heeft één keer je toestemming nodig: zet op het volgende scherm “Toestaan van deze bron” aan, kom terug en tik op Nu bijwerken.</string>
     <string name="allow_installs_button">Updates toestaan</string>
     <string name="open_github">Wat is er nieuw</string>
@@ -536,4 +535,20 @@
         <item quantity="one">%1$d regel geïmporteerd</item>
         <item quantity="other">%1$d regels geïmporteerd</item>
     </plurals>
+
+    <!-- 0.8.1 -->
+    <string name="secret_line">Verborgen bericht</string>
+    <string name="import_skipped">Overgeslagen, omdat deze versie van Hush ze niet kent: %1$d</string>
+    <string name="import_unknown">Deze versie van Hush kent de regels in dat bestand niet. Werk Hush bij en probeer het opnieuw.</string>
+    <string name="import_empty">In dat bestand staan geen regels.</string>
+    <string name="fold_more">Nog %1$d tonen</string>
+    <string name="fold_more_handled">Nog %1$d tonen · %2$d afgehandeld</string>
+    <string name="fold_less">Minder tonen</string>
+    <string name="err_connection">Geen verbinding met GitHub. Controleer je internet en probeer het opnieuw.</string>
+    <string name="err_github">GitHub geeft nu geen bruikbaar antwoord. Probeer het later opnieuw.</string>
+    <string name="err_download">Het gedownloade bestand is geen geldige update van Hush en is daarom niet geïnstalleerd.</string>
+    <string name="err_space">Er is te weinig ruimte vrij op je telefoon voor de update.</string>
+    <string name="err_blocked">Je telefoon heeft de update tegengehouden.</string>
+    <string name="err_install">Android kon de update niet installeren. Probeer het opnieuw.</string>
+    <string name="err_other">Er ging iets mis met de update. De details staan in het logboek bij Instellingen.</string>
 </resources>

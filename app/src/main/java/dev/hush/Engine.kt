@@ -95,18 +95,36 @@ object Engine {
             val b = m as? Bundle ?: return@mapNotNull null
             val text = b.getCharSequence("text")?.toString().orEmpty()
             val who = b.getCharSequence("sender")?.toString() ?: me
-            if (text.isBlank()) null else if (who.isNullOrBlank() || who == title) text else "$who: $text"
+            // A photo without words still counts: without it, the message before it would pass for the newest.
+            val said = text.ifBlank { "…" }
+            if (who.isNullOrBlank() || who == title) said else "$who: $said"
         }.takeLast(MAX_LINES)
     }
 
     /**
      * The messages for a chat's copy. Some apps forget the earlier ones once Hush has removed the original,
-     * so what the copy showed stays, and only what's really new is added.
+     * so what the copy showed stays, and only what's really new is added. hide: gives the replacement for a
+     * message a Secret rule covers. The newest one is never hidden: another rule was chosen for that one.
      */
-    fun addLines(shown: List<String>, new: List<String>): List<String> {
+    fun addLines(shown: List<String>, new: List<String>, hide: (String) -> String = { it }): List<String> {
         if (new.isEmpty()) return new
-        val same = (minOf(shown.size, new.size) downTo 0).first { shown.takeLast(it) == new.take(it) }
-        return (shown + new.drop(same)).takeLast(MAX_LINES)
+        val same = (minOf(shown.size, new.size) downTo 0).first { n ->
+            shown.takeLast(n).zip(new).all { (old, now) -> old == now || old == hide(now) }
+        }
+        val fresh = new.drop(same)
+        return (shown + fresh.dropLast(1).map(hide) + fresh.takeLast(1)).takeLast(MAX_LINES)
+    }
+
+    /**
+     * The Secret rule that hid this message when it arrived, or may have: conditions and pauses can have
+     * been different then, so when in doubt it stays hidden. A higher rule that always takes the message wins.
+     */
+    fun hiddenBy(rules: List<Rule>, pkg: String, haystack: String): Rule? {
+        val first = rules.firstOrNull { r ->
+            r.enabled && !r.isAged() && (r.apps.isEmpty() || pkg in r.apps) && r.filter?.matches(haystack) != false &&
+                (r.action.type == ActionType.SECRET || (r.action.type.appliesNow() && r.conditions.isEmpty() && r.pausedUntil == 0L))
+        }
+        return first?.takeIf { it.action.type == ActionType.SECRET }
     }
 
     fun env(ctx: Context, interruptionFilter: Int): Env {

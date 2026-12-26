@@ -175,7 +175,9 @@ class HushListener : NotificationListenerService() {
         val showing = runCatching { activeNotifications }.getOrNull() ?: return
         val snoozed = runCatching { snoozedNotifications }.getOrNull().orEmpty()
         val list = showing.mapNotNull { toRestore(it, snoozed = false) } + snoozed.mapNotNull { toRestore(it, snoozed = true) }
-        Restore.save(this, list.sortedByDescending { it.time }.take(Restore.MAX), now)
+        // Hush's own copies first: their originals are gone, while apps often send theirs again.
+        val own = (showing.toList() + snoozed).filter { it.packageName == packageName }.flatMap { listOf(it.id, snoozedId(it.id.toString())) }.toSet()
+        Restore.save(this, list.sortedWith(compareByDescending<Restore.Entry> { it.id in own }.thenByDescending { it.time }).take(Restore.MAX), now)
         // Overdue ones are still here when Hush wasn't allowed to show them.
         if (!now && Restore.waiting(this).any { it.due <= System.currentTimeMillis() }) deliverRestored()
     }
@@ -324,7 +326,10 @@ class HushListener : NotificationListenerService() {
         val id = Own.idFor(sbn.key)
         val shown = runCatching { activeNotifications }.getOrNull()
             ?.firstOrNull { it.packageName == packageName && it.tag == Own.TAG_COPY && it.id == id }?.notification?.extras
-        val lines = Engine.addLines(shown?.getStringArray(Own.EXTRA_LINES).orEmpty().toList(), Engine.messages(sbn.notification))
+        val lines = Engine.addLines(shown?.getStringArray(Own.EXTRA_LINES).orEmpty().toList(), Engine.messages(sbn.notification)) { line ->
+            val rule = Engine.hiddenBy(Store.rules(), info.pkg, norm(info.title + "\n" + line))
+            if (rule == null) line else rule.action.text.ifBlank { getString(R.string.secret_line) }
+        }
         Own.post(this, sbn, info, a, isPrivate(info) || shown?.getBoolean(Own.EXTRA_PRIVATE) == true, lines)
         cancelNotification(sbn.key)
         return id
@@ -678,7 +683,9 @@ class HushListener : NotificationListenerService() {
         val env = Engine.env(this, currentInterruptionFilter)
         fun n(b: Boolean) = if (b) 1 else 0
         val state = listOf(n(env.screenOn), n(env.inCall), n(env.dnd), env.ringer, info.importance).joinToString(",")
-        History.add(this, History.Entry(time = info.time, pkg = info.pkg, app = info.app, title = info.title, body = info.text, rules = ruleIds, outcome = outcome, raw = info.raw, state = state))
+        // Only a number, to fold messages from one chat: the chat's own id can be a phone number.
+        val chat = if (info.chat == info.pkg + "|") "" else info.chat.hashCode().toString()
+        History.add(this, History.Entry(time = info.time, pkg = info.pkg, app = info.app, title = info.title, body = info.text, rules = ruleIds, outcome = outcome, raw = info.raw, state = state, chat = chat))
     }
 
     /**
