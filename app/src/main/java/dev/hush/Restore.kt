@@ -75,11 +75,8 @@ object Restore {
         if (w.any { it.id == id }) setWaiting(ctx, w.filter { it.id != id })
     }
 
-    /** The setting was switched off: forget everything. */
-    fun clear(ctx: Context) {
-        setWaiting(ctx, emptyList())
-        prefs(ctx).edit().clear().apply()
-    }
+    /** Forgets what is showing; not the waiting ones, those still have to be delivered. */
+    fun clearShowing(ctx: Context) = prefs(ctx).edit().remove(SHOWING).remove(MARK).apply()
 
     /** What to put back now, and what to keep until it's due. here: ids that are already back. */
     fun plan(saved: List<Entry>, here: Set<Int>, now: Long): Pair<List<Entry>, List<Entry>> =
@@ -102,7 +99,10 @@ object Restore {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .addExtras(Bundle().apply {
                 putString(Own.EXTRA_PKG, e.pkg)
-                if (e.sticky) putString(Own.EXTRA_KIND, ActionType.STICKY.name)
+                if (e.sticky) {
+                    putString(Own.EXTRA_KIND, ActionType.STICKY.name)
+                    putStringArray(Own.EXTRA_LINES, e.text.lines().toTypedArray())
+                }
             })
         Apps.icon(ctx, e.pkg)?.let { b.setLargeIcon(Icon.createWithBitmap(it)) }
         // A sticky one keeps its Done button, so it needs the tag that button removes.

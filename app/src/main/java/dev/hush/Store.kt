@@ -12,7 +12,6 @@ object Store {
     private const val KEY_SOUND = "sound"
     private const val KEY_RESTORE = "restore"
     private lateinit var prefs: SharedPreferences
-    private lateinit var app: Context
 
     /** Bumped on every change, so Compose screens that read settings or rules redraw. */
     val version = mutableIntStateOf(0)
@@ -26,15 +25,14 @@ object Store {
         when (key) {
             KEY_RULES -> HushListener.instance?.onRulesChanged()
             KEY_SOUND -> HushListener.instance?.applyHints()
-            // History off: the texts kept for after a restart go too.
-            KEY_RESTORE, "history" -> if (restoreWanted()) HushListener.instance?.saveShowing() else Restore.clear(app)
+            // History off: what waits is delivered first, then its texts go too (not connected: when Hush connects).
+            KEY_RESTORE, "history" -> HushListener.instance?.saveShowing()
         }
     }
 
     fun init(ctx: Context) {
         if (::prefs.isInitialized) return
-        app = ctx.applicationContext
-        prefs = app.getSharedPreferences("hush", Context.MODE_PRIVATE)
+        prefs = ctx.applicationContext.getSharedPreferences("hush", Context.MODE_PRIVATE)
         prefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
@@ -92,11 +90,12 @@ object Store {
 
     fun rule(id: String): Rule? = rules().firstOrNull { it.id == id }
 
+    /** at: where a new (or put back) rule goes; the end when left out. */
     @Synchronized
-    fun save(r: Rule) {
+    fun save(r: Rule, at: Int = Int.MAX_VALUE) {
         val list = rules().toMutableList()
         val i = list.indexOfFirst { it.id == r.id }
-        if (i >= 0) list[i] = r else list.add(r)
+        if (i >= 0) list[i] = r else list.add(at.coerceIn(0, list.size), r)
         write(list)
     }
 
@@ -115,13 +114,14 @@ object Store {
     @Synchronized
     fun deleteAll() = write(emptyList())
 
-    /** Moves a rule up (-1) or down (+1). Rules higher in the list win when two clash. */
+    /** Moves a rule up (-1) or down (+1), or as far as it goes. Rules higher in the list win when two clash. */
     @Synchronized
     fun move(id: String, delta: Int) {
         val list = rules().toMutableList()
         val i = list.indexOfFirst { it.id == id }
-        val j = i + delta
-        if (i < 0 || j < 0 || j >= list.size) return
+        if (i < 0) return
+        val j = (i + delta).coerceIn(0, list.lastIndex)
+        if (i == j) return
         val r = list.removeAt(i)
         list.add(j, r)
         write(list)
@@ -150,17 +150,17 @@ object Store {
         .put("rules", JSONArray(rules().map { it.toJson() }))
         .toString(2)
 
-    /** Adds the rules from a backup; a rule with the same id is replaced. Returns how many were read. */
+    /** The rules in a backup file. Throws when it isn't one. */
+    fun readBackup(text: String): List<Rule> = JSONObject(text).getJSONArray("rules").objects().map { Rule.from(it) }
+
+    /** Adds rules from a backup; a rule with the same id is replaced. */
     @Synchronized
-    fun importJson(text: String): Int {
-        val o = JSONObject(text)
-        val incoming = o.getJSONArray("rules").objects().map { Rule.from(it) }
+    fun addAll(incoming: List<Rule>) {
         val list = rules().toMutableList()
         for (r in incoming) {
             val i = list.indexOfFirst { it.id == r.id }
             if (i >= 0) list[i] = r else list.add(r)
         }
         write(list)
-        return incoming.size
     }
 }

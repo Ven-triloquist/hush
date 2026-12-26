@@ -104,6 +104,20 @@ object Suggest {
         version.intValue++
     }
 
+    /** Hush lost its connection; rules can't do anything until it's back. */
+    fun disconnected(ctx: Context) = use(ctx).edit().putLong("off", System.currentTimeMillis()).apply()
+
+    /** Connected again: after more than a day without, every rule gets two fresh weeks. */
+    fun connected(ctx: Context) {
+        val u = use(ctx)
+        val now = System.currentTimeMillis()
+        val off = u.getLong("off", 0)
+        if (off == 0L) return
+        val e = u.edit().remove("off")
+        if (now - off > DAY) u.all.keys.filter { it.startsWith("s:") }.forEach { e.putLong(it, now) }
+        e.apply()
+    }
+
     /** The rule was deleted: forget what was kept about it. */
     fun forget(ctx: Context, id: String) {
         use(ctx).edit().remove("s:$id").remove("u:$id").apply()
@@ -128,6 +142,8 @@ object Suggest {
         val u = use(ctx)
         val p = prefs(ctx)
         val e = u.edit()
+        val access = hasAccess(ctx)
+        val copies = Own.mayShow(ctx, Own.CH_COPIES)
         var wrote = false
         val out = ArrayList<Cleanup>()
         for (r in Store.rules()) {
@@ -136,8 +152,8 @@ object Suggest {
                 continue
             }
             var seen = u.getLong("s:${r.id}", 0)
-            // Switched off or paused: the two weeks start when it's on again.
-            val on = r.activeAt(now)
+            // Switched off, paused, or not able to run: the two weeks start when it can again.
+            val on = r.activeAt(now) && access && (copies || !r.action.type.makesCopy())
             if (seen == 0L || !on) {
                 seen = now
                 e.putLong("s:${r.id}", now)

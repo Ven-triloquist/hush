@@ -2,6 +2,8 @@ package dev.hush.ui
 
 import android.app.TimePickerDialog
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -25,45 +27,63 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import dev.hush.Apps
+import dev.hush.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -138,25 +158,49 @@ fun PlainCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, cont
     )
 }
 
-/** A big number with a small caption that says what it is. Tabular figures, so it doesn't jiggle. */
+/**
+ * The numbers of a hero card on one line: each number with what it is, kept together when the line wraps.
+ * Tabular figures, so they don't jiggle.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BigStat(value: String, caption: String, modifier: Modifier = Modifier, color: Color = Color.White) {
-    Column(modifier) {
-        Text(
-            value,
-            color = color,
-            style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.Bold,
-        )
-        Text(caption, color = color.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium)
+fun HeroNumbers(vararg parts: Pair<String, String>) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        parts.forEach { (number, caption) ->
+            Row(Modifier.semantics(mergeDescendants = true) {}) {
+                Text(number, Modifier.alignByBaseline(), color = Color.White, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(5.dp))
+                Text(caption, Modifier.alignByBaseline(), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
     }
+}
+
+/** The search field that takes the place of a page's top: back closes it, the cross empties it first. */
+@Composable
+fun SearchField(query: String, label: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    // Not when coming back to results that are already there: then the keyboard would only be in the way.
+    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQuery,
+        leadingIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.close_search)) } },
+        trailingIcon = {
+            if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Close, stringResource(R.string.clear_search)) }
+        },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp).focusRequester(focus),
+    )
 }
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        modifier.padding(top = 8.dp, bottom = 6.dp),
+        modifier.padding(top = 8.dp, bottom = 6.dp).semantics { heading() },
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.SemiBold,
@@ -243,30 +287,53 @@ fun Sheet(onDismiss: () -> Unit, scroll: Boolean = true, content: @Composable Co
     }
 }
 
+/** A chip that can be chosen; the chosen one has a tick, so it isn't only a colour. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        leadingIcon = if (selected) TickIcon else null,
+    )
+}
+
+/** Typed, so it can be passed or left out. */
+private val TickIcon: @Composable () -> Unit = { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }
+
 /** A row of choice chips; one is selected. */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <T> Choices(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (value, label) ->
-            FilterChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(label) })
+            ChoiceChip(label, value == selected) { onSelect(value) }
         }
     }
 }
 
 /** A row with a title, an explanation, and something on the right. */
 @Composable
-fun SettingRow(title: String, body: String? = null, onClick: (() -> Unit)? = null, trailing: @Composable (() -> Unit)? = null) {
+fun SettingRow(
+    title: String,
+    body: String? = null,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    trailing: @Composable (() -> Unit)? = null,
+) {
     Row(
         Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
+            .then(modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 10.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = color)
             if (body != null) Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (trailing != null) {
@@ -275,6 +342,38 @@ fun SettingRow(title: String, body: String? = null, onClick: (() -> Unit)? = nul
         }
     }
 }
+
+/** A row that switches something; the whole row reacts. onInfo: shows a longer explanation. */
+@Composable
+fun SwitchRow(title: String, body: String? = null, checked: Boolean, enabled: Boolean = true, onInfo: (() -> Unit)? = null, onChange: (Boolean) -> Unit) {
+    SettingRow(title, body, modifier = Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onInfo != null) IconButton(onClick = onInfo) {
+                Icon(Icons.Outlined.Info, stringResource(R.string.help_about, title), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        }
+    }
+}
+
+/** A line that says whether something works, with an optional fix button. */
+@Composable
+fun StatusLine(ok: Boolean, text: String, onFix: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            if (ok) Icons.Default.Check else Icons.Default.Warning,
+            null,
+            Modifier.size(20.dp),
+            tint = if (ok) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
+        )
+        Text(text, Modifier.padding(start = 10.dp).weight(1f), style = MaterialTheme.typography.bodyMedium)
+        if (!ok && onFix != null) TextButton(onClick = onFix) { Text(stringResource(R.string.fix)) }
+    }
+}
+
+/** Android's page where Hush's own notifications can be switched on. */
+fun openOwnNotifications(ctx: Context) =
+    ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
 
 @Composable
 fun Gap(h: Dp = 12.dp) = Spacer(Modifier.height(h))

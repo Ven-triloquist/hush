@@ -22,6 +22,7 @@ import dev.hush.R
 import dev.hush.Rule
 import dev.hush.Store
 import dev.hush.appliesNow
+import dev.hush.makesCopy
 import java.text.DateFormatSymbols
 import java.util.Calendar
 import java.util.Locale
@@ -41,11 +42,7 @@ object Sentence {
     fun filter(ctx: Context, f: Filter?): String {
         if (f == null) return ctx.getString(R.string.f_anything)
         return when (f.kind) {
-            FilterKind.PHRASE -> {
-                val or = " " + ctx.getString(R.string.f_or) + " "
-                val words = f.words.take(4).joinToString(or) { "“$it”" } + if (f.words.size > 4) " …" else ""
-                ctx.getString(if (f.not) R.string.f_not_contains else R.string.f_contains, words)
-            }
+            FilterKind.PHRASE -> ctx.getString(if (f.not) R.string.f_not_contains else R.string.f_contains, words(ctx, f))
             FilterKind.GROUP -> ctx.getString(
                 when {
                     f.not -> R.string.f_group_not
@@ -56,6 +53,9 @@ object Sentence {
             )
         }
     }
+
+    private fun words(ctx: Context, f: Filter): String =
+        f.words.take(4).joinToString(" " + ctx.getString(R.string.f_or) + " ") { "“$it”" } + if (f.words.size > 4) " …" else ""
 
     fun dayShort(ctx: Context, iso: Int): String {
         val locale = ctx.resources.configuration.locales[0] ?: Locale.getDefault()
@@ -237,6 +237,26 @@ object Sentence {
         withStyle(bold) { append(action(ctx, r.action)) }
     }
 
+    /** The rule card's first line: what the rule does. */
+    fun what(ctx: Context, r: Rule): String = capital(action(ctx, r.action))
+
+    /** The rule card's second line: when it does that. Empty when the name already says it all. */
+    fun whenLine(ctx: Context, r: Rule): String {
+        val f = r.filter
+        val text = when {
+            f == null -> null
+            f.kind == FilterKind.PHRASE -> ctx.getString(if (f.not) R.string.w_not_contains else R.string.w_contains, words(ctx, f))
+            else -> ctx.getString(if (f.not) R.string.w_group_not else if (f.all) R.string.w_group_all else R.string.w_group_any, f.items.size)
+        }
+        val conditions = r.conditions.sortedBy { if (it.type == CondType.AGE) 0 else 1 }
+            .map { if (it.type == CondType.AGE) ctx.getString(R.string.w_age, duration(ctx, it.age)) else condition(ctx, it) }
+        // A rule without a name of its own already has the app in its title.
+        val app = if (r.name.isBlank()) null else apps(ctx, r.apps)
+        return capital((listOfNotNull(app, text) + conditions).joinToString(" · "))
+    }
+
+    private fun capital(s: String) = s.replaceFirstChar { it.uppercase() }
+
     /** Why a rule left (or would leave) a notification from History alone. */
     fun miss(ctx: Context, r: Rule, m: Engine.Miss): String = when (m.part) {
         Engine.Part.APP -> ctx.getString(R.string.miss_app)
@@ -259,11 +279,29 @@ object Sentence {
         val (stopped, unknown) = Engine.misses(r, e, Store.minImportance).partition { it.known }
         val answer = when {
             stopped.isNotEmpty() -> stopped.joinToString("\n") { miss(ctx, r, it) }
+            "NOSHOW" in e.outcome.split(',') && r.action.type.makesCopy() -> ctx.getString(R.string.o_noshow)
             !r.activeAt(System.currentTimeMillis()) -> ctx.getString(R.string.why_off)
             r.isAged() -> ctx.getString(R.string.why_aged, duration(ctx, r.ageMinutes()))
             else -> ctx.getString(R.string.why_fits)
         }
         return (listOf(answer) + unknown.map { miss(ctx, r, it) }).joinToString("\n")
+    }
+
+    /** The colour that goes with an outcome; null when nothing was done. */
+    fun outcomeCategory(code: String): Category? {
+        val names = code.split(',').map { it.substringBefore(':') }
+        if ("FIXED" in names || "NOSHOW" in names) return null
+        return names.firstNotNullOfOrNull {
+            when (it) {
+                "MUTE", "COOLDOWN_MUTE", "COOLDOWN_DISMISS" -> Category.SILENCE
+                "DISMISS" -> Category.DISMISS
+                "BATCH", "DELIVERED", "SNOOZE_BUTTON" -> Category.DELAY
+                "SECRET", "STICKY", "CUSTOM" -> Category.CHANGE
+                "CODE" -> Category.COPY
+                "SPEAK", "REMIND" -> Category.ATTENTION
+                else -> null
+            }
+        }
     }
 
     /** History outcome codes ("MUTE,SPEAK") in plain words. */
@@ -285,6 +323,7 @@ object Sentence {
             "REMIND" -> ctx.getString(R.string.o_remind)
             "CUSTOM" -> ctx.getString(R.string.o_custom)
             "FIXED" -> ctx.getString(R.string.o_fixed)
+            "NOSHOW" -> ctx.getString(R.string.o_noshow)
             "NOW" -> ctx.getString(R.string.o_now)
             "AGED" -> ctx.getString(R.string.o_aged, duration(ctx, c.substringAfter(':').toIntOrNull() ?: 0))
             else -> name

@@ -57,7 +57,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -454,9 +453,7 @@ private fun PhraseEditor(f: Filter, onChange: (Filter) -> Unit) {
             }
         }
     }
-    SettingRow(stringResource(R.string.filter_not), stringResource(R.string.filter_not_help)) {
-        Switch(checked = f.not, onCheckedChange = { onChange(f.copy(not = it)) })
-    }
+    SwitchRow(stringResource(R.string.filter_not), stringResource(R.string.filter_not_help), f.not) { onChange(f.copy(not = it)) }
 }
 
 @Composable
@@ -479,9 +476,7 @@ private fun GroupEditor(g: Filter, depth: Int, onChange: (Filter) -> Unit, onRem
             if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Default.Delete, stringResource(R.string.remove)) }
         }
         Choices(listOf(true to stringResource(R.string.group_all), false to stringResource(R.string.group_any)), g.all) { onChange(g.copy(all = it)) }
-        SettingRow(stringResource(R.string.group_not)) {
-            Switch(checked = g.not, onCheckedChange = { onChange(g.copy(not = it)) })
-        }
+        SwitchRow(stringResource(R.string.group_not), checked = g.not) { onChange(g.copy(not = it)) }
         g.items.forEachIndexed { i, item ->
             key(i) {
                 if (i > 0) Text(

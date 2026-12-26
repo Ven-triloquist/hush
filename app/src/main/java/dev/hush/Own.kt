@@ -1,5 +1,6 @@
 package dev.hush
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
@@ -28,6 +30,16 @@ object Own {
     const val EXTRA_PKG = "dev.hush.pkg"
     /** This copy's text may not be saved for after a restart. */
     const val EXTRA_PRIVATE = "dev.hush.private"
+    /** The chat messages in this copy, so the next one can be added to them. */
+    const val EXTRA_LINES = "dev.hush.lines"
+
+    /** May Hush show something on this channel? If not, the original must stay: its copy would never appear. */
+    fun mayShow(ctx: Context, channel: String): Boolean {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        return ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
+            nm.areNotificationsEnabled() &&
+            nm.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
 
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -54,8 +66,8 @@ object Own {
 
     fun idFor(key: String): Int = key.hashCode() and 0x7fffffff
 
-    /** Posts the changed copy of a notification. Returns its id. */
-    fun post(ctx: Context, sbn: StatusBarNotification, info: NotifInfo, a: Action, private: Boolean): Int {
+    /** Posts the changed copy of a notification. lines: the messages of a chat. Returns its id. */
+    fun post(ctx: Context, sbn: StatusBarNotification, info: NotifInfo, a: Action, private: Boolean, lines: List<String>): Int {
         val n = sbn.notification
         val id = idFor(sbn.key)
         val b = Notification.Builder(ctx, CH_COPIES)
@@ -68,6 +80,8 @@ object Own {
                 putString(EXTRA_KIND, a.type.name)
                 putString(EXTRA_PKG, info.pkg)
                 putBoolean(EXTRA_PRIVATE, private)
+                // Not in a Secret copy: other apps with notification access could read them there.
+                if (a.type != ActionType.SECRET) putStringArray(EXTRA_LINES, lines.toTypedArray())
             })
         when (a.type) {
             ActionType.SECRET -> {
@@ -79,7 +93,7 @@ object Own {
             else -> {
                 b.setContentTitle(info.title)
                     .setContentText(info.text)
-                    .setStyle(Notification.BigTextStyle().bigText(info.text))
+                    .setStyle(Notification.BigTextStyle().bigText(if (lines.size > 1) lines.joinToString("\n") else info.text))
                     .setSubText(info.app)
                     .setVisibility(n.visibility)
                     .setColor(n.color)

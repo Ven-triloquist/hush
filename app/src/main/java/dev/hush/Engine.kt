@@ -82,6 +82,33 @@ object Engine {
         return b.getCharSequence("text")?.toString().orEmpty()
     }
 
+    private const val MAX_LINES = 8
+
+    /** The newest messages of a chat, oldest first, with who sent them. Empty when it isn't a chat. */
+    @Suppress("DEPRECATION")
+    fun messages(n: Notification): List<String> {
+        val ex = n.extras
+        val arr = runCatching { ex.getParcelableArray(Notification.EXTRA_MESSAGES) }.getOrNull() ?: return emptyList()
+        val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        val me = ex.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)?.toString()
+        return arr.mapNotNull { m ->
+            val b = m as? Bundle ?: return@mapNotNull null
+            val text = b.getCharSequence("text")?.toString().orEmpty()
+            val who = b.getCharSequence("sender")?.toString() ?: me
+            if (text.isBlank()) null else if (who.isNullOrBlank() || who == title) text else "$who: $text"
+        }.takeLast(MAX_LINES)
+    }
+
+    /**
+     * The messages for a chat's copy. Some apps forget the earlier ones once Hush has removed the original,
+     * so what the copy showed stays, and only what's really new is added.
+     */
+    fun addLines(shown: List<String>, new: List<String>): List<String> {
+        if (new.isEmpty()) return new
+        val same = (minOf(shown.size, new.size) downTo 0).first { shown.takeLast(it) == new.take(it) }
+        return (shown + new.drop(same)).takeLast(MAX_LINES)
+    }
+
     fun env(ctx: Context, interruptionFilter: Int): Env {
         val pm = ctx.getSystemService(PowerManager::class.java)
         val am = ctx.getSystemService(AudioManager::class.java)

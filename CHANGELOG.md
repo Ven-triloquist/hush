@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.0
+**New pages**
+- **History**: the days stay on top, with search behind the magnifying glass. Each notification starts with its own title and text; below that are the app and what Hush did. **All**, **Handled** and **Apps** replace the old chips. Tap an app and the numbers and hours are about that app only. In a notification’s details, tap a rule’s name to open it.
+- **Rules**: each rule shows what it does first and when second, so more rules fit on the screen. Suggestions and rules to clean up are one line that opens a list. **Ideas for more rules** stays available after your first rule. The rule menu has **Move to top**, **Move to bottom** and **Resume now**.
+- **Settings**: at the top you see whether Hush works, then the update, then short groups. Tap a row to see its choices.
+- Search shows only results, and Back closes it. A chosen chip has a tick.
+
+**Nothing gets lost**
+- Rules that hide, pin or add a snooze button used to remove the original even when Hush wasn’t allowed to show its own copy, so the notification was gone. Now the original stays, and Rules shows a card with **Allow**.
+- Notifications that come back after a restart wait until Hush may show them.
+- Switching History or **Put notifications back** off first brings back what was still waiting.
+- A pinned chat, or one with a snooze button, shows its last messages instead of only the newest.
+- **Undo** after cleaning up a rule puts it back in its old place in the list.
+
+**Honest numbers**
+- A notification that is handled later counts once, on every page. With History off, Hush says nothing is counted instead of showing 0.
+- Rules only count as unused while Hush was able to run them.
+- The test sound says why you hear nothing, importing asks first, and a failed export no longer says it was saved.
+- An update that failed stays available with **Try again**.
+
 ## 0.7.1
 - **Promotions rule**: open a new rule and tap **Start with promotions** (it’s also in the ideas when you have no rules yet). It looks for words that offers usually contain, in English and Dutch, and holds those notifications until 18:00. You can change the words, apps and action before you save, and **Test on History** shows what it would have caught.
 - **Updating Hush no longer loses its copies**: Android removes Sticky, Secret, snooze-button and snoozed copies whenever Hush is updated. Hush now puts them back about a minute later, like after a restart.

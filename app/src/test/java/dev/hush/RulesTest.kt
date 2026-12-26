@@ -77,6 +77,37 @@ class RulesTest {
     }
 
     @Test
+    fun everyNotificationCountsOnce() {
+        fun e(id: Long, time: Long, title: String, outcome: String = "", vararg rules: String) =
+            History.Entry(id = id, time = time, pkg = "app", app = "App", title = title, body = "", rules = rules.toList(), outcome = outcome)
+        fun numbers(vararg l: History.Entry) = History.tally(l.toList()).let { it.counted.size to it.handled }
+        // Muted on arrival, removed later by a "showing for" rule: one notification, handled once.
+        assertEquals(1 to 1, numbers(e(2, 20, "a", "AGED:60,DISMISS", "r2"), e(1, 10, "a", "MUTE", "r1")))
+        // Nothing on arrival, handled later.
+        assertEquals(2 to 1, numbers(e(3, 30, "a", "NOW,DISMISS", "r"), e(2, 20, "b"), e(1, 10, "a")))
+        // Its arrival isn't in the list (yesterday, or not saved): it stands for itself, once.
+        assertEquals(1 to 1, numbers(e(3, 30, "a", "NOW,DISMISS", "r"), e(2, 20, "a", "DELIVERED")))
+        // The same text twice: only the one from before the follow-up is handled.
+        assertEquals(2 to 1, numbers(e(3, 30, "a"), e(2, 20, "a", "AGED:5,DISMISS", "r"), e(1, 10, "a")))
+        assertEquals(0 to 0, numbers())
+    }
+
+    @Test
+    fun chatCopyKeepsEarlierMessages() {
+        assertEquals(listOf("a", "b", "c"), Engine.addLines(listOf("a", "b"), listOf("c")))
+        assertEquals(listOf("a", "b", "c"), Engine.addLines(listOf("a", "b"), listOf("a", "b", "c")))
+        assertEquals(listOf("a", "b", "c"), Engine.addLines(listOf("a", "b"), listOf("b", "c")))
+        assertEquals(emptyList<String>(), Engine.addLines(listOf("a"), emptyList()))
+        assertEquals((3..10).map { "$it" }, Engine.addLines((1..8).map { "$it" }, listOf("9", "10")))
+    }
+
+    @Test
+    fun planWithoutTimeLimitTakesEverything() {
+        val far = Restore.Entry(1, "app", "t", "x", 0, due = 9_999_999_999_999L, sticky = false)
+        assertEquals(listOf(far) to emptyList<Restore.Entry>(), Restore.plan(listOf(far), emptySet(), Long.MAX_VALUE))
+    }
+
+    @Test
     fun afterRestartOnlyMissingOnesComeBack() {
         fun entry(id: Int, due: Long = 0) = Restore.Entry(id, "app", "t", "x", 0, due, false)
         val (back, later) = Restore.plan(listOf(entry(1), entry(2), entry(3, due = 50), entry(4, due = 200)), here = setOf(1), now = 100)

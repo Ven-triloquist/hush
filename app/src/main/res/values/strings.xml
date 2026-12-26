@@ -15,7 +15,6 @@
     <string name="clear">Clear</string>
     <string name="more">More</string>
     <string name="fix">Fix</string>
-    <string name="loading">Loading…</string>
     <string name="min_short">%1$d min</string>
 
     <!-- the sentence -->
@@ -123,19 +122,10 @@
     <string name="not_when_aged">Doesn’t work on notifications that have been showing a while.</string>
 
     <!-- rules tab -->
-    <string name="header_sub">Your notifications, your rules.</string>
     <string name="status_on">Running</string>
     <string name="status_waiting">Connecting…</string>
     <string name="status_no_access">No access</string>
-    <string name="stat_today">notifications today</string>
-    <string name="stat_week">notifications in 7 days</string>
-    <string name="stat_handled">handled by rules</string>
-    <string name="stat_waiting">waiting in a batch</string>
-    <string name="stat_apps">apps</string>
-    <string name="sound_control_pill">Hush is playing notification sounds</string>
-    <string name="rules_order_hint">Rules higher up win when two rules clash. Use ⋮ to move them.</string>
-    <string name="only_app">Only %1$s</string>
-    <string name="show_all_apps">Show all apps</string>
+    <string name="rules_order_hint">If two clash, the higher one wins</string>
     <string name="rules_search">Search rules</string>
     <string name="clear_search">Clear search</string>
     <string name="rules_search_none">No rule matches “%1$s”.</string>
@@ -152,8 +142,8 @@
     <string name="rule_none_today">Not used today</string>
     <string name="rule_matched_today">Used %1$d× today</string>
     <string name="rule_needs_sound">Needs sound control</string>
-    <string name="menu_resume">Turn back on now</string>
-    <string name="menu_disable_for">Disable for…</string>
+    <string name="menu_resume">Resume now</string>
+    <string name="menu_disable_for">Pause for…</string>
     <string name="menu_up">Move up</string>
     <string name="menu_down">Move down</string>
     <string name="menu_rename">Rename</string>
@@ -278,17 +268,13 @@
     <!-- history tab -->
     <string name="hours_caption">Notifications per hour</string>
     <string name="view_all">All</string>
-    <string name="view_summary">Summary</string>
     <string name="range_today">Today</string>
     <string name="range_week">7 days</string>
     <string name="sort_newest">Newest first</string>
     <string name="sort_oldest">Oldest first</string>
-    <string name="history_empty_title">Nothing here yet</string>
     <string name="history_empty_body">Once notification access is on, every notification that arrives shows up here.</string>
     <string name="history_off">History is switched off in Settings.</string>
-    <string name="summary_caption">%1$d handled by rules · last at %2$s · tap to make a rule</string>
     <string name="detail_no_rule">No rule matched.</string>
-    <string name="detail_rules">Rules: %1$s</string>
     <string name="make_rule_for">Make a rule for %1$s</string>
     <string name="make_rule_like">Make a rule for messages like this</string>
     <string name="note_from_history">Made from a %1$s notification. “Contains” starts with its title, the part that usually repeats; tap it to change it or to add the message text.</string>
@@ -298,7 +284,7 @@
     <string name="o_cooldown_dismiss">Dismissed (cooldown)</string>
     <string name="o_dismiss">Dismissed</string>
     <string name="o_batch">Held until %1$s</string>
-    <string name="o_delivered">Delivered from a batch</string>
+    <string name="o_delivered">Back from being held</string>
     <string name="o_snooze">Snooze button added</string>
     <string name="o_secret">Hidden</string>
     <string name="o_sticky">Made sticky</string>
@@ -312,11 +298,9 @@
 
     <!-- settings -->
     <string name="settings_private">Everything Hush reads stays on your phone. It only goes online to check GitHub for updates.</string>
-    <string name="set_access">Access</string>
-    <string name="access_ok">Notification access is on and Hush is connected.</string>
-    <string name="access_waiting">Notification access is on; waiting for Android to connect Hush.</string>
-    <string name="notif_on">Hush may show its own notifications.</string>
-    <string name="notif_off">Hush may not show notifications, so copies and “code copied” won’t appear.</string>
+    <string name="access_ok">Notification access is on, Hush is connected</string>
+    <string name="access_waiting">Notification access is on, but Android hasn’t connected Hush yet. Not working? Switch it off and on again.</string>
+    <string name="notif_on">Hush may show its own notifications</string>
     <string name="set_sound">Sound control</string>
     <string name="sound_help">Android plays a notification’s sound before any app can see it. So to mute or change sounds, Hush tells Android to keep quiet and plays the sounds itself.</string>
     <string name="sound_auto">Automatic</string>
@@ -325,53 +309,41 @@
     <string name="sound_always_help">Hush always plays notification sounds</string>
     <string name="sound_off">Off</string>
     <string name="sound_off_help">Android always plays sounds; Mute, Cooldown (mute) and Custom alert do nothing</string>
-    <string name="sound_now_on">Right now: Hush is playing notification sounds (confirmed by Android).</string>
-    <string name="sound_now_off">Right now: Android plays notification sounds as usual.</string>
-    <string name="sound_now_unknown">Right now: unknown, Hush isn’t connected.</string>
     <string name="sound_test">Play a test sound</string>
-    <string name="set_importance">Rules look at</string>
     <string name="imp_all">All notifications</string>
     <string name="imp_default">Normal and important ones</string>
     <string name="imp_default_help">Skips silent notifications</string>
     <string name="imp_high">Only important ones</string>
     <string name="imp_high_help">Only notifications that pop up on screen</string>
     <string name="set_speak">Speak</string>
-    <string name="speak_screen_on">Also speak when the screen is on</string>
+    <string name="speak_screen_on">Also when the screen is on</string>
     <string name="speak_screen_on_help">When off, Speak only talks while the screen is off</string>
     <string name="speak_voice">Voice</string>
-    <string name="speak_voice_help">Opens Android’s text-to-speech settings</string>
-    <string name="set_history">History</string>
-    <string name="hist_all">Save all notifications</string>
-    <string name="hist_matched">Save only the ones a rule handled</string>
-    <string name="hist_off">Don’t save anything</string>
-    <string name="hist_clear">Clear history</string>
-    <string name="set_suggest">Rule suggestions</string>
+    <string name="speak_voice_help">Android’s text-to-speech settings</string>
+    <string name="hist_all">All notifications, 14 days</string>
+    <string name="hist_matched">Only what a rule handled, 14 days</string>
+    <string name="hist_off">Nothing</string>
+    <string name="hist_clear">Clear history and log</string>
     <string name="suggest_on">Suggest rules</string>
-    <string name="suggest_help">Shows a card on the Rules page for apps that send a lot and that you mostly swipe away without opening. Never as a notification. Hush counts only which app, when, and whether you opened or swiped it, for 14 days. It also suggests deleting rules that haven’t done anything for two weeks, or whose app is gone. Switching this off deletes those counts.</string>
+    <string name="suggest_help">Shows suggestions on the Rules page for apps that send a lot and that you mostly swipe away without opening. Never as a notification. Hush counts only which app, when, and whether you opened or swiped it, for 14 days. It also suggests deleting rules that haven’t done anything for two weeks, or whose app is gone. Switching this off deletes those counts.</string>
     <string name="suggest_reset">Show dismissed suggestions again (%1$d)</string>
     <string name="suggest_reset_done">Dismissed suggestions can show again</string>
     <string name="hist_clear_body">All saved notifications will be deleted from Hush, and the log too. Your rules stay. What Hush needs to put notifications back after a restart also stays; switch off “Put notifications back” to delete that.</string>
-    <string name="set_backup">Backup</string>
-    <string name="backup_help">Save your rules to a file, or add rules from a file.</string>
     <string name="backup_export">Export rules</string>
     <string name="backup_import">Import rules</string>
     <string name="backup_saved">Rules saved</string>
     <string name="backup_failed">Couldn’t save the file</string>
-    <string name="backup_imported">%1$d rule(s) imported</string>
     <string name="backup_bad">That file isn’t a Hush backup</string>
     <string name="set_language">Language</string>
     <string name="lang_system">Phone language</string>
     <string name="lang_en">English</string>
     <string name="lang_nl">Nederlands</string>
     <string name="set_log">Log</string>
-    <string name="log_open">Open the log</string>
-    <string name="log_help">What Hush decided for each notification. Save it to Downloads to send along when something goes wrong.</string>
+    <string name="log_help">What Hush decided, to send along when something goes wrong</string>
     <string name="log_save">Save</string>
     <string name="log_saved">Saved to Downloads as %1$s</string>
     <string name="log_save_failed">Couldn’t save the log</string>
     <string name="log_empty">Nothing logged yet.</string>
-    <string name="set_updates">Updates</string>
-    <string name="updates_body">Installed: version %1$s. Hush downloads new versions from GitHub and installs them over this one. Your rules and history are kept and the download is deleted afterwards.</string>
     <string name="check_updates">Check for updates</string>
     <string name="checking_updates">Checking for updates…</string>
     <string name="up_to_date">You have the newest version.</string>
@@ -382,14 +354,13 @@
     <string name="update_failed">Update did not work: %1$s</string>
     <string name="allow_installs">Android needs your permission once: switch on “Allow from this source” on the next screen, come back and tap Update now.</string>
     <string name="allow_installs_button">Allow updates</string>
-    <string name="open_github">Release notes on GitHub</string>
+    <string name="open_github">Release notes</string>
     <string name="update_banner">Hush %1$s is available. Tap to update.</string>
     <string name="update_dialog_title">Update available</string>
     <string name="update_dialog_body">Version %1$s is ready to install.</string>
     <string name="later">Later</string>
     <string name="ch_updates">Updates</string>
     <string name="ch_updates_desc">A message when a new version of Hush is available (at most once per version)</string>
-    <string name="set_advanced">Advanced</string>
     <string name="delete_all">Delete all rules</string>
     <string name="delete_all_body">All %1$d rules will be deleted. This can’t be undone. Export them first if you may want them back.</string>
 
@@ -413,9 +384,7 @@
     <string name="discard">Discard</string>
     <string name="keep_editing">Keep editing</string>
     <string name="o_now">Run on one that was already showing</string>
-    <string name="stat_day">notifications that day</string>
     <string name="range_yesterday">Yesterday</string>
-    <string name="only_handled">Handled only</string>
     <string name="history_none_handled">No rule handled anything here.</string>
     <string name="history_none_day">No notifications on this day.</string>
     <string name="menu_run_now">Run on what’s showing</string>
@@ -443,7 +412,7 @@
     <string name="test_caught">Caught (%1$d)</string>
     <string name="test_left">Left alone (%1$d)</string>
     <string name="miss_app">It’s for other apps</string>
-    <string name="miss_importance">Too quiet for “Rules look at” in Settings</string>
+    <string name="miss_importance">Too quiet for “Notifications rules look at” in Settings</string>
     <string name="miss_importance_unknown">Can’t be checked afterwards: how important it was</string>
     <string name="miss_text">Not true: it %1$s</string>
     <string name="miss_condition">Not true then: %1$s</string>
@@ -457,7 +426,6 @@
     <string name="history_search">Search all 14 days</string>
     <string name="history_found">%1$d found in the last 14 days</string>
     <string name="history_none_found">No notification has these words in its app name, title or text.</string>
-    <string name="set_restore">After a restart or update</string>
     <string name="restore_on">Put notifications back</string>
     <string name="restore_help">When the phone restarts, Android forgets all notifications, also held and snoozed ones. When Hush is updated, Android removes the copies Hush made. About a minute later, Hush puts back a copy of what’s missing. Ones that Hush held or snoozed come back at their own time, sometimes also when you had already read them in the app. Tapping a copy opens the app, not the exact message. Hush keeps titles and texts on your phone for this, except when a “Remove from history” rule fits. When History is off, nothing is kept and nothing is put back.</string>
     <string name="restored_from">%1$s · put back</string>
@@ -471,4 +439,103 @@
     <string name="idea_promo">Hold promotions</string>
     <string name="promo_start">Start with promotions</string>
     <string name="promo_note">This looks for words that offers usually contain, in English and Dutch. It can be wrong: a chat message about a discount is held too. Use Test on History to see what it catches, and pick apps if it catches too much.</string>
+
+    <!-- 0.8.0 -->
+    <string name="w_contains">contains %1$s</string>
+    <string name="w_not_contains">doesn’t contain %1$s</string>
+    <string name="w_group_all">matches all of %1$d filters</string>
+    <string name="w_group_any">matches any of %1$d filters</string>
+    <string name="w_group_not">doesn’t match a group of %1$d filters</string>
+    <string name="w_age">has been showing for %1$s</string>
+    <string name="cap_handled">handled</string>
+    <string name="cap_handled_today">handled today</string>
+    <string name="held_now">%1$d held now</string>
+    <string name="sound_now_short">Hush plays the sounds</string>
+    <string name="counts_off">History is off, so nothing is counted.</string>
+    <string name="rules_look_at">Rules look at: %1$s</string>
+    <string name="ideas_more">Ideas for more rules</string>
+    <string name="added">Added</string>
+    <string name="menu_top">Move to top</string>
+    <string name="menu_bottom">Move to bottom</string>
+    <string name="noshow_title">Hush may not show notifications</string>
+    <string name="noshow_body">Rules that hide, pin or add a snooze button leave notifications alone until you allow it.</string>
+    <string name="noshow_secret">Until then, the real text of notifications you want hidden stays visible.</string>
+    <string name="noshow_channel">One of Hush’s own notification types is off</string>
+    <string name="allow">Allow</string>
+    <string name="now_blocked">This rule can’t work yet: Hush may not show notifications.</string>
+    <string name="o_noshow">Left alone: Hush may not show notifications</string>
+    <string name="view_handled">Handled</string>
+    <string name="view_apps">Apps</string>
+    <string name="search">Search</string>
+    <string name="close_search">Close search</string>
+    <string name="make_rule">Make a rule</string>
+    <string name="hours_caption_week">Notifications per hour, 7 days together</string>
+    <string name="hours_desc">Busiest hour: %1$s, %2$s</string>
+    <string name="app_caption">%1$d handled · last %2$s</string>
+    <string name="handled_by">Handled by</string>
+    <string name="detail_rule_gone">The rule that did this no longer exists.</string>
+    <string name="history_empty_access">Hush can’t save new notifications until you give access. What it saved before stays here.</string>
+    <string name="history_none_app">This app has nothing here for this period.</string>
+    <string name="history_none_today">No notifications yet today.</string>
+    <string name="history_none_found_app">No notification from this app has these words.</string>
+    <string name="history_none_week">No notifications in these 7 days.</string>
+    <string name="history_none_matched">No rule handled anything here. History only saves what a rule handled; you can change that in Settings.</string>
+    <string name="sound_st_rule">Sounds: Hush plays them now, a rule needs it</string>
+    <string name="sound_st_on">Sounds: Hush plays them</string>
+    <string name="sound_st_android">Sounds: Android plays them as usual</string>
+    <string name="sound_st_off">A rule needs sound control, but it’s off</string>
+    <string name="sound_st_failed">Sounds: Android hasn’t handed them to Hush</string>
+    <string name="test_in_call">You’re in a call, so nothing plays.</string>
+    <string name="test_vibrate">The phone is on vibrate, so it only buzzes.</string>
+    <string name="test_no_sound">The phone has no notification sound set.</string>
+    <string name="set_privacy">History and privacy</string>
+    <string name="set_app">App</string>
+    <string name="set_look">Notifications rules look at</string>
+    <string name="suggest_short">For busy apps you mostly swipe away, and rules you no longer need</string>
+    <string name="suggest_off_title">Stop suggesting rules?</string>
+    <string name="suggest_off_body">What Hush counted for this will be deleted. Switched on again, it needs a few days to count anew.</string>
+    <string name="set_keep">Keep in History</string>
+    <string name="hist_off_help">Notifications also aren’t put back after a restart, and rules can’t be tested</string>
+    <string name="restore_short">After a restart or a Hush update</string>
+    <string name="restore_no_history">Not while History keeps nothing</string>
+    <string name="help_about">About “%1$s”</string>
+    <string name="backup_export_help">Save them to a file</string>
+    <string name="backup_import_help">Add rules from a file</string>
+    <string name="import_new">New: %1$d</string>
+    <string name="import_replace">Replaces a rule you have now: %1$d</string>
+    <string name="import_do">Import</string>
+    <string name="version">Version %1$s</string>
+    <string name="try_again">Try again</string>
+    <plurals name="cap_today">
+        <item quantity="one">notification today</item>
+        <item quantity="other">notifications today</item>
+    </plurals>
+    <plurals name="cap_notifications">
+        <item quantity="one">notification</item>
+        <item quantity="other">notifications</item>
+    </plurals>
+    <plurals name="n_notifications">
+        <item quantity="one">%1$d notification</item>
+        <item quantity="other">%1$d notifications</item>
+    </plurals>
+    <plurals name="n_rules">
+        <item quantity="one">%1$d rule</item>
+        <item quantity="other">%1$d rules</item>
+    </plurals>
+    <plurals name="n_suggestions">
+        <item quantity="one">%1$d suggestion</item>
+        <item quantity="other">%1$d suggestions</item>
+    </plurals>
+    <plurals name="n_busy">
+        <item quantity="one">%1$d busy app</item>
+        <item quantity="other">%1$d busy apps</item>
+    </plurals>
+    <plurals name="n_cleanup">
+        <item quantity="one">%1$d rule to clean up</item>
+        <item quantity="other">%1$d rules to clean up</item>
+    </plurals>
+    <plurals name="n_imported">
+        <item quantity="one">%1$d rule imported</item>
+        <item quantity="other">%1$d rules imported</item>
+    </plurals>
 </resources>

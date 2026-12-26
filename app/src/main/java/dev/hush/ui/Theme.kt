@@ -14,9 +14,9 @@ import dev.hush.Category
 
 /** Hush's own colours (violet, like the icon), not the phone's dynamic colours. */
 object Brand {
-    val Primary = Color(0xFF6C4DFF)
+    val Primary = Color(0xFF5B3DF0)
     val PrimaryLight = Color(0xFFA996FF)
-    val Secondary = Color(0xFF00A99A)
+    val Secondary = Color(0xFF00796B)
     val SecondaryLight = Color(0xFF4FE0D2)
     val Accent = Color(0xFFFF8A65)
     val Error = Color(0xFFFF6B6B)
@@ -31,7 +31,9 @@ object Brand {
         surfaceVariant = Color(0xFF231E3D), onSurfaceVariant = Color(0xFFB9B3D3),
     )
     private val light = lightColorScheme(
-        primary = Primary, secondary = Secondary, tertiary = Color(0xFFE5673F), error = Color(0xFFD32F2F),
+        primary = Primary, secondary = Secondary, tertiary = Color(0xFFE5673F), error = Color(0xFFC62828),
+        // Selected chips and the selected tab: clearly darker than the cards around them.
+        secondaryContainer = Color(0xFFD5C9FB), onSecondaryContainer = Color(0xFF16132A),
         background = Color(0xFFF6F4FD), onBackground = Color(0xFF16132A),
         surface = Color(0xFFF6F4FD), onSurface = Color(0xFF16132A),
         surfaceContainer = Color(0xFFECE8FA), surfaceContainerHigh = Color(0xFFE3DEF7),

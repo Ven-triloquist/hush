@@ -13,6 +13,8 @@ for (const d of dirs) {
   try { text = readFileSync(join(res, d, 'strings.xml'), 'utf8'); } catch { continue; }
   keys[d] = new Set();
   text.split('\n').forEach((line, i) => {
+    const p = line.match(/<plurals name="([^"]+)"/);
+    if (p) keys[d].add('plural ' + p[1]);
     const m = line.match(/<string name="([^"]+)"[^>]*>(.*)<\/string>/);
     if (!m) return;
     keys[d].add(m[1]);

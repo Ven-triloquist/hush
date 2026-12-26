@@ -203,6 +203,9 @@ fun ActionType.appliesNow(): Boolean = when (this) {
     else -> false
 }
 
+/** Hush shows its own copy and removes the original, so it must be allowed to show notifications. */
+fun ActionType.makesCopy(): Boolean = this == ActionType.SECRET || this == ActionType.STICKY || this == ActionType.SNOOZE_BUTTON
+
 /** One action with all its options; each type uses only the fields it needs. */
 data class Action(
     val type: ActionType = ActionType.MUTE,

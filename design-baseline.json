@@ -1,9 +1,9 @@
 {
   "tool": "android-mobile-taste",
   "version": 1,
-  "date": "2026-12-10",
-  "appVersion": "0.3.1",
-  "pass": "static only (code read + taste_check.py + computed contrast); no phone screenshots",
+  "date": "2026-12-26",
+  "appVersion": "0.8.0",
+  "pass": "static (code read + taste_check.py + computed contrast) and HTML drawings of Rules, History and Settings in EN/NL, light/dark and at 200% text; second reviewer; no phone screenshots",
   "designScore": "B",
   "designScoreUncapped": "B+",
   "slopScore": "A-",
@@ -205,13 +205,13 @@
     "54 WHITE ON THE LIGHT END: white text placed at the start of a linearGradient whose first stop is a light colour; contrast checked at the middle or dark end only"
   ],
   "unverified": [
-    "first-impression narration (no rendered screen)",
+    "keyboard with the search field on Rules and History",
     "keyboard on the rule editor",
     "start-up flash in light and dark",
     "scroll smoothness of 7-day History",
-    "200% font scale on bar labels, hero stats and sentence chips",
+    "200% font scale on the phone itself (drawn only)",
     "edge-to-edge under status and gesture bars",
-    "Dutch fit on the suggestion card buttons"
+    "TalkBack"
   ],
-  "note": "Scores below are for 0.3.0 as reviewed. Expected after 0.3.1 (static, not yet seen on the phone): designScore A, slopScore A; navigation A-, interaction A-, all others A."
+  "note": "Scores are for 0.3.0 as reviewed; 0.8.0 redesigned Rules, History and Settings and was not scored again."
 }

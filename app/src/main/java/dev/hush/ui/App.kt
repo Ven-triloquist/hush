@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.res.stringResource
 import dev.hush.Action
@@ -57,6 +58,8 @@ fun App() {
     var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf<History.Entry?>(null) }
     /** The action a new rule starts with (from a suggestion's "Edit first"). */
     var draftAction by remember { mutableStateOf<Action?>(null) }
+    /** The choice Settings should open with (from a rule that needs sound control). */
+    var openSetting by remember { mutableStateOf<String?>(null) }
 
     fun go(r: String) { stack = stack + r }
     fun back() { stack = stack.dropLast(1) }
@@ -112,16 +115,18 @@ fun App() {
                 }
             },
         ) { pad ->
-            val m = Modifier.padding(pad)
+            // Consumed, so the keyboard's height isn't added on top of the bottom bar's.
+            val m = Modifier.padding(pad).consumeWindowInsets(pad)
             tabs.SaveableStateProvider(tab) {
                 when (tab) {
-                    "history" -> HistoryScreen(m, onMakeRule = { pkg, from -> draft = from; draftAction = null; go("new/$pkg") })
-                    "settings" -> SettingsScreen(m, onLog = { go("log") })
+                    "history" -> HistoryScreen(m, onMakeRule = { pkg, from -> draft = from; draftAction = null; go("new/$pkg") }, onRule = { go("edit/$it") })
+                    "settings" -> SettingsScreen(m, open = openSetting, onOpened = { openSetting = null }, onLog = { go("log") })
                     else -> RulesScreen(
                         m,
                         onEdit = { go("edit/$it") },
                         onNew = { go("new") },
-                        onSettings = { tab = "settings" },
+                        onUpdates = { Updater.openUpdates.value = true },
+                        onSound = { openSetting = "sound"; tab = "settings" },
                         onSuggested = { pkg, a -> draft = null; draftAction = a; go("new/$pkg") },
                     )
                 }

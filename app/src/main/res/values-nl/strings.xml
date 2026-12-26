@@ -13,7 +13,6 @@
     <string name="clear">Wissen</string>
     <string name="more">Meer</string>
     <string name="fix">Oplossen</string>
-    <string name="loading">Laden…</string>
     <string name="min_short">%1$d min</string>
 
     <!-- the sentence -->
@@ -121,19 +120,10 @@
     <string name="not_when_aged">Werkt niet op meldingen die er al een tijd staan.</string>
 
     <!-- rules tab -->
-    <string name="header_sub">Jouw meldingen, jouw regels.</string>
     <string name="status_on">Actief</string>
     <string name="status_waiting">Verbinden…</string>
     <string name="status_no_access">Geen toegang</string>
-    <string name="stat_today">meldingen vandaag</string>
-    <string name="stat_week">meldingen in 7 dagen</string>
-    <string name="stat_handled">door regels afgehandeld</string>
-    <string name="stat_waiting">wachten in een bundel</string>
-    <string name="stat_apps">apps</string>
-    <string name="sound_control_pill">Hush speelt de meldingsgeluiden af</string>
-    <string name="rules_order_hint">Regels die hoger staan winnen als twee regels botsen. Verplaats ze met ⋮.</string>
-    <string name="only_app">Alleen %1$s</string>
-    <string name="show_all_apps">Alle apps tonen</string>
+    <string name="rules_order_hint">Botsen er twee, dan wint de hoogste</string>
     <string name="rules_search">Regels zoeken</string>
     <string name="clear_search">Zoekopdracht wissen</string>
     <string name="rules_search_none">Geen regel past bij “%1$s”.</string>
@@ -150,8 +140,8 @@
     <string name="rule_none_today">Vandaag niet gebruikt</string>
     <string name="rule_matched_today">Vandaag %1$d× gebruikt</string>
     <string name="rule_needs_sound">Geluidsbeheer nodig</string>
-    <string name="menu_resume">Nu weer aanzetten</string>
-    <string name="menu_disable_for">Uitzetten voor…</string>
+    <string name="menu_resume">Nu hervatten</string>
+    <string name="menu_disable_for">Pauzeren voor…</string>
     <string name="menu_up">Omhoog</string>
     <string name="menu_down">Omlaag</string>
     <string name="menu_rename">Naam wijzigen</string>
@@ -276,17 +266,13 @@
     <!-- history tab -->
     <string name="hours_caption">Meldingen per uur</string>
     <string name="view_all">Alles</string>
-    <string name="view_summary">Overzicht</string>
     <string name="range_today">Vandaag</string>
     <string name="range_week">7 dagen</string>
     <string name="sort_newest">Nieuwste eerst</string>
     <string name="sort_oldest">Oudste eerst</string>
-    <string name="history_empty_title">Nog niets te zien</string>
     <string name="history_empty_body">Zodra meldingstoegang aan staat, verschijnt hier elke melding die binnenkomt.</string>
     <string name="history_off">De geschiedenis staat uit in Instellingen.</string>
-    <string name="summary_caption">%1$d door regels afgehandeld · laatste om %2$s · tik om een regel te maken</string>
     <string name="detail_no_rule">Geen regel van toepassing.</string>
-    <string name="detail_rules">Regels: %1$s</string>
     <string name="make_rule_for">Regel maken voor %1$s</string>
     <string name="make_rule_like">Regel maken voor berichten zoals deze</string>
     <string name="note_from_history">Gemaakt van een melding van %1$s. “Bevat” begint met de titel, het deel dat meestal terugkomt; tik erop om het te veranderen of de berichttekst toe te voegen.</string>
@@ -296,7 +282,7 @@
     <string name="o_cooldown_dismiss">Weggeveegd (afkoelen)</string>
     <string name="o_dismiss">Weggeveegd</string>
     <string name="o_batch">Vastgehouden tot %1$s</string>
-    <string name="o_delivered">Afgeleverd uit een bundel</string>
+    <string name="o_delivered">Teruggekomen na vasthouden</string>
     <string name="o_snooze">Snoozeknop toegevoegd</string>
     <string name="o_secret">Verborgen</string>
     <string name="o_sticky">Blijvend gemaakt</string>
@@ -310,11 +296,9 @@
 
     <!-- settings -->
     <string name="settings_private">Alles wat Hush leest, blijft op je telefoon. Het gaat alleen online om op GitHub naar updates te zoeken.</string>
-    <string name="set_access">Toegang</string>
-    <string name="access_ok">Meldingstoegang staat aan en Hush is verbonden.</string>
-    <string name="access_waiting">Meldingstoegang staat aan; wachten tot Android Hush verbindt.</string>
-    <string name="notif_on">Hush mag eigen meldingen tonen.</string>
-    <string name="notif_off">Hush mag geen meldingen tonen, dus kopieën en “code gekopieerd” verschijnen niet.</string>
+    <string name="access_ok">Meldingstoegang staat aan, Hush is verbonden</string>
+    <string name="access_waiting">Meldingstoegang staat aan, maar Android heeft Hush nog niet verbonden. Werkt het niet? Zet het uit en weer aan.</string>
+    <string name="notif_on">Hush mag eigen meldingen tonen</string>
     <string name="set_sound">Geluidsbeheer</string>
     <string name="sound_help">Android speelt het geluid van een melding af voordat een app hem kan zien. Om geluiden stil te zetten of te veranderen, vraagt Hush Android dus om stil te blijven en speelt Hush de geluiden zelf af.</string>
     <string name="sound_auto">Automatisch</string>
@@ -323,55 +307,43 @@
     <string name="sound_always_help">Hush speelt altijd de meldingsgeluiden af</string>
     <string name="sound_off">Uit</string>
     <string name="sound_off_help">Android speelt altijd de geluiden; Stil, Afkoelen (stil) en Eigen signaal doen niets</string>
-    <string name="sound_now_on">Nu: Hush speelt de meldingsgeluiden af (bevestigd door Android).</string>
-    <string name="sound_now_off">Nu: Android speelt de meldingsgeluiden zoals altijd.</string>
-    <string name="sound_now_unknown">Nu: onbekend, Hush is niet verbonden.</string>
     <string name="sound_test">Testgeluid afspelen</string>
-    <string name="set_importance">Regels kijken naar</string>
     <string name="imp_all">Alle meldingen</string>
     <string name="imp_default">Normale en belangrijke</string>
     <string name="imp_default_help">Slaat stille meldingen over</string>
     <string name="imp_high">Alleen belangrijke</string>
     <string name="imp_high_help">Alleen meldingen die bovenin het scherm verschijnen</string>
     <string name="set_speak">Voorlezen</string>
-    <string name="speak_screen_on">Ook voorlezen als het scherm aan is</string>
+    <string name="speak_screen_on">Ook als het scherm aan is</string>
     <string name="speak_screen_on_help">Staat dit uit, dan leest Hush alleen voor als het scherm uit is</string>
     <string name="speak_voice">Stem</string>
-    <string name="speak_voice_help">Opent de tekst-naar-spraakinstellingen van Android</string>
-    <string name="set_history">Geschiedenis</string>
-    <string name="hist_all">Alle meldingen bewaren</string>
-    <string name="hist_matched">Alleen bewaren wat een regel afhandelde</string>
-    <string name="hist_off">Niets bewaren</string>
-    <string name="hist_clear">Geschiedenis wissen</string>
-    <string name="set_suggest">Regelsuggesties</string>
+    <string name="speak_voice_help">Tekst-naar-spraak van Android</string>
+    <string name="hist_all">Alle meldingen, 14 dagen</string>
+    <string name="hist_matched">Alleen wat een regel afhandelde, 14 dagen</string>
+    <string name="hist_off">Niets</string>
+    <string name="hist_clear">Geschiedenis en logboek wissen</string>
     <string name="suggest_on">Regels voorstellen</string>
-    <string name="suggest_help">Toont een kaart op de pagina Regels voor apps die veel sturen en die je meestal wegveegt zonder te openen. Nooit als melding. Hush telt alleen welke app, wanneer, en of je hem opende of wegveegde, 14 dagen lang. Ook stelt Hush voor om regels te verwijderen die twee weken niets deden, of waarvan de app weg is. Uitzetten wist die tellingen.</string>
+    <string name="suggest_help">Toont suggesties op de pagina Regels voor apps die veel sturen en die je meestal wegveegt zonder te openen. Nooit als melding. Hush telt alleen welke app, wanneer, en of je hem opende of wegveegde, 14 dagen lang. Ook stelt Hush voor om regels te verwijderen die twee weken niets deden, of waarvan de app weg is. Uitzetten wist die tellingen.</string>
     <string name="suggest_reset">Weggeklikte suggesties weer tonen (%1$d)</string>
     <string name="suggest_reset_done">Weggeklikte suggesties kunnen weer verschijnen</string>
     <string name="hist_clear_body">Alle bewaarde meldingen worden uit Hush verwijderd, en het logboek ook. Je regels blijven. Wat Hush nodig heeft om meldingen na een herstart terug te zetten blijft ook; zet “Meldingen terugzetten” uit om dat te wissen.</string>
-    <string name="set_backup">Back-up</string>
-    <string name="backup_help">Bewaar je regels in een bestand, of voeg regels toe uit een bestand.</string>
     <string name="backup_export">Regels exporteren</string>
     <string name="backup_import">Regels importeren</string>
     <string name="backup_saved">Regels bewaard</string>
     <string name="backup_failed">Kon het bestand niet bewaren</string>
-    <string name="backup_imported">%1$d regel(s) geïmporteerd</string>
     <string name="backup_bad">Dat bestand is geen back-up van Hush</string>
     <string name="set_language">Taal</string>
     <string name="lang_system">Taal van de telefoon</string>
     <string name="lang_en">English</string>
     <string name="lang_nl">Nederlands</string>
     <string name="set_log">Logboek</string>
-    <string name="log_open">Logboek openen</string>
-    <string name="log_help">Wat Hush bij elke melding besloot. Bewaar het in Downloads om mee te sturen als er iets misgaat.</string>
+    <string name="log_help">Wat Hush besloot, om mee te sturen als er iets misgaat</string>
     <string name="log_save">Bewaren</string>
     <string name="log_saved">Bewaard in Downloads als %1$s</string>
     <string name="log_save_failed">Kon het logboek niet bewaren</string>
     <string name="log_empty">Nog niets in het logboek.</string>
-    <string name="set_updates">Updates</string>
-    <string name="updates_body">Geïnstalleerd: versie %1$s. Hush downloadt nieuwe versies van GitHub en installeert ze over deze heen. Je regels en geschiedenis blijven bewaard en de download wordt daarna verwijderd.</string>
-    <string name="check_updates">Zoeken naar updates</string>
-    <string name="checking_updates">Zoeken naar updates…</string>
+    <string name="check_updates">Controleren</string>
+    <string name="checking_updates">Controleren op updates…</string>
     <string name="up_to_date">Je hebt de nieuwste versie.</string>
     <string name="update_available">Versie %1$s is beschikbaar</string>
     <string name="update_now">Nu bijwerken</string>
@@ -380,14 +352,13 @@
     <string name="update_failed">Bijwerken is niet gelukt: %1$s</string>
     <string name="allow_installs">Android heeft één keer je toestemming nodig: zet op het volgende scherm “Toestaan van deze bron” aan, kom terug en tik op Nu bijwerken.</string>
     <string name="allow_installs_button">Updates toestaan</string>
-    <string name="open_github">Releaseopmerkingen op GitHub</string>
+    <string name="open_github">Wat is er nieuw</string>
     <string name="update_banner">Hush %1$s is beschikbaar. Tik om bij te werken.</string>
     <string name="update_dialog_title">Update beschikbaar</string>
     <string name="update_dialog_body">Versie %1$s staat klaar om te installeren.</string>
     <string name="later">Later</string>
     <string name="ch_updates">Updates</string>
     <string name="ch_updates_desc">Een melding als er een nieuwe versie van Hush is (hoogstens één keer per versie)</string>
-    <string name="set_advanced">Geavanceerd</string>
     <string name="delete_all">Alle regels verwijderen</string>
     <string name="delete_all_body">Alle %1$d regels worden verwijderd. Dit kan niet ongedaan worden gemaakt. Exporteer ze eerst als je ze misschien terug wilt.</string>
 
@@ -411,9 +382,7 @@
     <string name="discard">Weggooien</string>
     <string name="keep_editing">Verder bewerken</string>
     <string name="o_now">Toegepast op een melding die er al stond</string>
-    <string name="stat_day">meldingen die dag</string>
     <string name="range_yesterday">Gisteren</string>
-    <string name="only_handled">Alleen afgehandeld</string>
     <string name="history_none_handled">Hier heeft geen regel iets afgehandeld.</string>
     <string name="history_none_day">Geen meldingen op deze dag.</string>
     <string name="menu_run_now">Toepassen op wat er nu staat</string>
@@ -441,7 +410,7 @@
     <string name="test_caught">Gepakt (%1$d)</string>
     <string name="test_left">Overgeslagen (%1$d)</string>
     <string name="miss_app">Hij is voor andere apps</string>
-    <string name="miss_importance">Te stil voor “Regels kijken naar” in Instellingen</string>
+    <string name="miss_importance">Te stil voor “Meldingen waar regels naar kijken” in Instellingen</string>
     <string name="miss_importance_unknown">Achteraf niet te controleren: hoe belangrijk hij was</string>
     <string name="miss_text">Klopt niet: dat hij %1$s</string>
     <string name="miss_condition">Klopte toen niet: %1$s</string>
@@ -455,7 +424,6 @@
     <string name="history_search">Zoek in alle 14 dagen</string>
     <string name="history_found">%1$d gevonden in de afgelopen 14 dagen</string>
     <string name="history_none_found">Geen melding heeft deze woorden in de appnaam, titel of tekst.</string>
-    <string name="set_restore">Na een herstart of update</string>
     <string name="restore_on">Meldingen terugzetten</string>
     <string name="restore_help">Als de telefoon opnieuw start, vergeet Android alle meldingen, ook die vastgehouden of gesnoozed zijn. Als Hush wordt bijgewerkt, verwijdert Android de kopieën die Hush maakte. Ongeveer een minuut later zet Hush een kopie terug van wat er mist. Meldingen die Hush vasthield of snoozede komen op hun eigen tijd terug, soms ook als je ze al in de app had gelezen. Tik je op een kopie, dan opent de app, niet het bericht zelf. Hush bewaart hiervoor titels en teksten op je telefoon, behalve als een regel “Uit geschiedenis houden” past. Staat de geschiedenis uit, dan wordt er niets bewaard en niets teruggezet.</string>
     <string name="restored_from">%1$s · teruggezet</string>
@@ -469,4 +437,103 @@
     <string name="idea_promo">Aanbiedingen vasthouden</string>
     <string name="promo_start">Begin met aanbiedingen</string>
     <string name="promo_note">Dit zoekt naar woorden die vaak in aanbiedingen staan, in het Engels en Nederlands. Het kan ernaast zitten: een chatbericht over korting wordt ook vastgehouden. Kijk met Testen op Geschiedenis wat hij pakt, en kies apps als dat te veel is.</string>
+
+    <!-- 0.8.0 -->
+    <string name="w_contains">bevat %1$s</string>
+    <string name="w_not_contains">bevat niet %1$s</string>
+    <string name="w_group_all">voldoet aan alle %1$d filters</string>
+    <string name="w_group_any">voldoet aan een van %1$d filters</string>
+    <string name="w_group_not">voldoet niet aan een groep van %1$d filters</string>
+    <string name="w_age">staat er al %1$s</string>
+    <string name="cap_handled">afgehandeld</string>
+    <string name="cap_handled_today">vandaag afgehandeld</string>
+    <string name="held_now">%1$d nu vastgehouden</string>
+    <string name="sound_now_short">Hush speelt de geluiden af</string>
+    <string name="counts_off">De geschiedenis staat uit, dus er wordt niets geteld.</string>
+    <string name="rules_look_at">Regels kijken naar: %1$s</string>
+    <string name="ideas_more">Ideeën voor meer regels</string>
+    <string name="added">Toegevoegd</string>
+    <string name="menu_top">Bovenaan zetten</string>
+    <string name="menu_bottom">Onderaan zetten</string>
+    <string name="noshow_title">Hush mag geen meldingen tonen</string>
+    <string name="noshow_body">Regels die verbergen, vastzetten of een snoozeknop toevoegen, laten meldingen met rust tot je dit toestaat.</string>
+    <string name="noshow_secret">Tot die tijd blijft de echte tekst van meldingen die je wilt verbergen zichtbaar.</string>
+    <string name="noshow_channel">Een van de eigen meldingstypen van Hush staat uit</string>
+    <string name="allow">Toestaan</string>
+    <string name="now_blocked">Deze regel kan nog niet werken: Hush mag geen meldingen tonen.</string>
+    <string name="o_noshow">Niet aangepast: Hush mag geen meldingen tonen</string>
+    <string name="view_handled">Afgehandeld</string>
+    <string name="view_apps">Apps</string>
+    <string name="search">Zoeken</string>
+    <string name="close_search">Zoeken sluiten</string>
+    <string name="make_rule">Regel maken</string>
+    <string name="hours_caption_week">Meldingen per uur, 7 dagen samen</string>
+    <string name="hours_desc">Drukste uur: %1$s, %2$s</string>
+    <string name="app_caption">%1$d afgehandeld · laatste %2$s</string>
+    <string name="handled_by">Afgehandeld door</string>
+    <string name="detail_rule_gone">De regel die dit deed bestaat niet meer.</string>
+    <string name="history_empty_access">Hush kan geen nieuwe meldingen bewaren tot je toegang geeft. Wat al bewaard was, blijft hier staan.</string>
+    <string name="history_none_app">Van deze app is hier niets in deze periode.</string>
+    <string name="history_none_today">Nog geen meldingen vandaag.</string>
+    <string name="history_none_found_app">Geen melding van deze app bevat deze woorden.</string>
+    <string name="history_none_week">Geen meldingen in deze 7 dagen.</string>
+    <string name="history_none_matched">Hier heeft geen regel iets afgehandeld. De geschiedenis bewaart alleen wat een regel afhandelde; dat kun je aanpassen in Instellingen.</string>
+    <string name="sound_st_rule">Geluid: Hush speelt het nu af, een regel vraagt erom</string>
+    <string name="sound_st_on">Geluid: Hush speelt het af</string>
+    <string name="sound_st_android">Geluid: Android speelt het af zoals altijd</string>
+    <string name="sound_st_off">Een regel heeft geluidsbeheer nodig, maar dat staat uit</string>
+    <string name="sound_st_failed">Geluid: Android heeft het niet aan Hush overgelaten</string>
+    <string name="test_in_call">Je bent aan het bellen, dus er klinkt niets.</string>
+    <string name="test_vibrate">De telefoon staat op trillen, dus hij zoemt alleen.</string>
+    <string name="test_no_sound">Op de telefoon is geen meldingsgeluid ingesteld.</string>
+    <string name="set_privacy">Geschiedenis en privacy</string>
+    <string name="set_app">App</string>
+    <string name="set_look">Meldingen waar regels naar kijken</string>
+    <string name="suggest_short">Voor drukke apps die je meestal wegveegt, en regels die je niet meer nodig hebt</string>
+    <string name="suggest_off_title">Geen regels meer voorstellen?</string>
+    <string name="suggest_off_body">Wat Hush hiervoor telde, wordt gewist. Zet je het weer aan, dan moet Hush eerst een paar dagen opnieuw tellen.</string>
+    <string name="set_keep">Bewaren in Geschiedenis</string>
+    <string name="hist_off_help">Meldingen worden dan ook niet teruggezet na een herstart, en regels kun je niet testen</string>
+    <string name="restore_short">Na een herstart of een update van Hush</string>
+    <string name="restore_no_history">Niet zolang Geschiedenis niets bewaart</string>
+    <string name="help_about">Uitleg over “%1$s”</string>
+    <string name="backup_export_help">Bewaar ze in een bestand</string>
+    <string name="backup_import_help">Voeg regels toe uit een bestand</string>
+    <string name="import_new">Nieuw: %1$d</string>
+    <string name="import_replace">Vervangt een regel die je nu hebt: %1$d</string>
+    <string name="import_do">Importeren</string>
+    <string name="version">Versie %1$s</string>
+    <string name="try_again">Opnieuw proberen</string>
+    <plurals name="cap_today">
+        <item quantity="one">melding vandaag</item>
+        <item quantity="other">meldingen vandaag</item>
+    </plurals>
+    <plurals name="cap_notifications">
+        <item quantity="one">melding</item>
+        <item quantity="other">meldingen</item>
+    </plurals>
+    <plurals name="n_notifications">
+        <item quantity="one">%1$d melding</item>
+        <item quantity="other">%1$d meldingen</item>
+    </plurals>
+    <plurals name="n_rules">
+        <item quantity="one">%1$d regel</item>
+        <item quantity="other">%1$d regels</item>
+    </plurals>
+    <plurals name="n_suggestions">
+        <item quantity="one">%1$d suggestie</item>
+        <item quantity="other">%1$d suggesties</item>
+    </plurals>
+    <plurals name="n_busy">
+        <item quantity="one">%1$d drukke app</item>
+        <item quantity="other">%1$d drukke apps</item>
+    </plurals>
+    <plurals name="n_cleanup">
+        <item quantity="one">%1$d regel om op te ruimen</item>
+        <item quantity="other">%1$d regels om op te ruimen</item>
+    </plurals>
+    <plurals name="n_imported">
+        <item quantity="one">%1$d regel geïmporteerd</item>
+        <item quantity="other">%1$d regels geïmporteerd</item>
+    </plurals>
 </resources>

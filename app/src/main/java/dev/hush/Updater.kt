@@ -1,6 +1,5 @@
 package dev.hush
 
-import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -50,7 +49,15 @@ object Updater {
         data class Available(val release: Release) : State
         data class Downloading(val release: Release, val percent: Int) : State
         data object Installing : State
-        data class Failed(val message: String) : State
+        /** release: the update that is still waiting, to try again. */
+        data class Failed(val message: String, val release: Release? = null) : State
+    }
+
+    /** The update that can be installed now, also after a try that failed. */
+    fun waiting(): Release? = when (val s = state.value) {
+        is State.Available -> s.release
+        is State.Failed -> s.release
+        else -> null
     }
 
     /** What the Settings screen and the home banner show. */
@@ -124,10 +131,7 @@ object Updater {
             return
         }
         val nm = app.getSystemService(NotificationManager::class.java)
-        val allowed = app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
-            nm.areNotificationsEnabled() &&
-            nm.getNotificationChannel(CH_UPDATES)?.importance != NotificationManager.IMPORTANCE_NONE
-        if (!allowed) {
+        if (!Own.mayShow(app, CH_UPDATES)) {
             HushLog.add("Update check (background): ${rel.version} available, not notified (notifications are off for Hush)")
             return
         }
@@ -178,15 +182,18 @@ object Updater {
     fun check(ctx: Context, quiet: Boolean = false) {
         val app = ctx.applicationContext
         if (state.value is State.Downloading || state.value is State.Installing || state.value is State.Checking) return
+        val had = waiting()
         if (!quiet) state.value = State.Checking
         scope.launch {
             val result = runCatching { withContext(Dispatchers.IO) { fetchLatest() } }
-            prefs(app).edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply()
             val rel = result.getOrNull()
+            // Only a check that worked counts for the next 12 hours.
+            if (rel != null) prefs(app).edit().putLong("updateCheckedAt", System.currentTimeMillis()).apply()
             state.value = when {
                 rel == null -> {
                     HushLog.add("Update check failed: ${result.exceptionOrNull()?.message}")
-                    if (quiet) State.Idle else State.Failed(result.exceptionOrNull()?.message ?: "?")
+                    // Quiet: an update that was already found stays.
+                    if (quiet) state.value else State.Failed(result.exceptionOrNull()?.message ?: "?", had)
                 }
                 newer(rel.version, installed(app)) -> {
                     lastRelease = rel
@@ -249,7 +256,7 @@ object Updater {
             } catch (e: Exception) {
                 HushLog.add("Update failed: ${e.message}")
                 cleanup(app)
-                state.value = State.Failed(e.message ?: e.javaClass.simpleName)
+                state.value = State.Failed(e.message ?: e.javaClass.simpleName, rel)
             }
         }
     }
@@ -349,7 +356,7 @@ object Updater {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "status $status"
                 HushLog.add("Update failed: $msg")
                 cleanup(ctx)
-                state.value = State.Failed(msg)
+                state.value = State.Failed(msg, lastRelease)
             }
         }
     }

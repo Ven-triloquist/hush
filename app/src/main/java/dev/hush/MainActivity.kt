@@ -78,5 +78,7 @@ class MainActivity : ComponentActivity() {
         if (hasAccess(this) && HushListener.instance == null) {
             runCatching { NotificationListenerService.requestRebind(ComponentName(this, HushListener::class.java)) }
         }
+        // Back from Android's settings: what couldn't be put back before may be allowed now.
+        HushListener.instance?.checkRestored()
     }
 }

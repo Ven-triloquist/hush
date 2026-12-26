@@ -44,6 +44,27 @@ object History {
         fun isFollowUp(): Boolean = outcome.substringBefore(',').substringBefore(':') in setOf("NOW", "AGED", "DELIVERED")
     }
 
+    /** counted: every notification once. handled: how many of those a rule did something with. */
+    data class Tally(val counted: List<Entry>, val handled: Int)
+
+    /**
+     * The numbers on Rules and History. A follow-up (run later, or back from a batch) isn't a new
+     * notification: it only marks the one that arrived as handled. When that one isn't in the list
+     * (another day, or not saved), the follow-up stands for it.
+     */
+    fun tally(list: List<Entry>): Tally {
+        fun key(e: Entry) = listOf(e.pkg, e.title, e.body)
+        val (later, arrived) = list.partition { it.isFollowUp() }
+        val byKey = arrived.groupBy { key(it) }
+        val alone = LinkedHashMap<List<String>, Entry>()
+        val handled = arrived.filter { it.rules.isNotEmpty() }.map { it.id }.toHashSet()
+        for (f in later) {
+            val first = byKey[key(f)]?.filter { it.time <= f.time }?.maxByOrNull { it.time } ?: alone.getOrPut(key(f)) { f }
+            if (f.rules.isNotEmpty()) handled += first.id
+        }
+        return Tally(arrived + alone.values, handled.size)
+    }
+
     private const val KEEP_MS = 14L * 24 * 3_600_000
     val version = mutableIntStateOf(0)
     private var helper: Helper? = null

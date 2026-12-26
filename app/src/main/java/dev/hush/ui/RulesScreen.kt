@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,13 +18,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -41,7 +42,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -53,6 +56,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +69,7 @@ import dev.hush.Engine
 import dev.hush.Filter
 import dev.hush.History
 import dev.hush.HushListener
+import dev.hush.Own
 import dev.hush.PROMO_WORDS
 import dev.hush.R
 import dev.hush.Rule
@@ -75,10 +82,10 @@ import dev.hush.hasAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.saveable.rememberSaveable
 import dev.hush.norm
 import dev.hush.appliesNow
+import dev.hush.makesCopy
 
 /** Today's history, reloaded whenever something new is saved; null until the first load is done. */
 @Composable
@@ -92,17 +99,20 @@ fun rememberToday(): List<History.Entry>? {
     return list
 }
 
+/** The rule list. onUpdates and onSound open Settings at the right place. */
 @Composable
 fun RulesScreen(
     modifier: Modifier,
     onEdit: (String) -> Unit,
     onNew: () -> Unit,
-    onSettings: () -> Unit,
+    onUpdates: () -> Unit,
+    onSound: () -> Unit,
     onSuggested: (pkg: String, action: Action) -> Unit,
 ) {
     val ctx = LocalContext.current
     @Suppress("UNUSED_VARIABLE") val tick = resumeTick()
     val rules = Store.rules()
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     // Search the name and the whole sentence (apps, words, conditions, action), without accents or case.
     val found = remember(rules, query) {
@@ -110,13 +120,15 @@ fun RulesScreen(
         if (q.isEmpty()) rules
         else rules.filter { r -> norm(r.name + " " + Sentence.annotated(ctx, r, Color.Unspecified).text).contains(q) }
     }
+    fun closeSearch() { query = ""; searchOpen = false }
+    BackHandler(enabled = searchOpen) { closeSearch() }
     val today = rememberToday()
     val sv = Suggest.version.intValue
-    val suggestions by produceState<List<Suggest.Item>?>(null, tick, sv, rules) {
+    val suggestions by produceState<List<Suggest.Item>>(emptyList(), tick, sv, rules) {
         value = withContext(Dispatchers.IO) { Suggest.find(ctx) }
     }
     // Rules that may be worth deleting: unused for two weeks, or for an app that's gone.
-    val cleanup by produceState<List<Suggest.Cleanup>?>(null, tick, sv, rules) {
+    val cleanup by produceState<List<Suggest.Cleanup>>(emptyList(), tick, sv, rules) {
         value = withContext(Dispatchers.IO) { Suggest.findCleanup(ctx) }
     }
     @Suppress("UNUSED_VARIABLE") val bv = Batches.version.intValue
@@ -124,80 +136,106 @@ fun RulesScreen(
     val access = hasAccess(ctx)
     val connected = HushListener.connected.value
     val soundOn = HushListener.soundControlActive.value
-    val handled = today?.count { it.rules.isNotEmpty() }
-    val perRule = remember(today) {
-        val m = HashMap<String, Int>()
-        today?.forEach { e -> e.rules.forEach { m[it] = (m[it] ?: 0) + 1 } }
-        m
-    }
+    val counting = Store.historyMode != "off"
+    val tally = remember(today) { today?.let { History.tally(it) } }
+    val perRule = remember(today) { today.orEmpty().flatMap { it.rules }.groupingBy { it }.eachCount() }
+    val copyRules = rules.filter { it.enabled && it.action.type.makesCopy() }
     val view = LocalView.current
+    /** "suggestions" or "ideas". */
+    var sheet by remember { mutableStateOf<String?>(null) }
+    // Worked out here, not inside the list: the list only redraws when something it uses has changed.
+    val copiesBlocked = copyRules.isNotEmpty() && !Own.mayShow(ctx, Own.CH_COPIES)
+    val waitingAdvice = suggestions.size + cleanup.size
+    // The last one was answered: the sheet closes, and doesn't open by itself when there's a new one.
+    LaunchedEffect(waitingAdvice) { if (waitingAdvice == 0 && sheet == "suggestions") sheet = null }
 
-    Box(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize().imePadding()) {
+        if (searchOpen) SearchField(query, stringResource(R.string.rules_search), onQuery = { query = it }, onClose = ::closeSearch)
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                GradientCard(Gradients.header) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Pill(
-                            stringResource(if (!access) R.string.status_no_access else if (connected) R.string.status_on else R.string.status_waiting),
-                            Color.White.copy(alpha = 0.2f),
+            // While searching only the rules that fit are on the page.
+            if (!searchOpen) {
+                item(key = "hero") {
+                    GradientCard(Gradients.header) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Pill(
+                                stringResource(if (!access) R.string.status_no_access else if (connected) R.string.status_on else R.string.status_waiting),
+                                Color.White.copy(alpha = 0.2f),
+                            )
+                        }
+                        Gap(4.dp)
+                        if (counting) {
+                            // "–" until today's history has loaded, instead of a 0 that then jumps.
+                            val total = tally?.counted?.size
+                            val handled = tally?.handled?.toString() ?: "–"
+                            // Only handled ones are saved: how many came in isn't known.
+                            if (Store.historyMode == "matched") HeroNumbers(handled to stringResource(R.string.cap_handled_today))
+                            else HeroNumbers(
+                                (total?.toString() ?: "–") to ctx.resources.getQuantityString(R.plurals.cap_today, total ?: 0),
+                                handled to stringResource(R.string.cap_handled),
+                            )
+                        } else Text(stringResource(R.string.counts_off), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                        val now = listOfNotNull(
+                            if (waiting > 0) stringResource(R.string.held_now, waiting) else null,
+                            if (soundOn) stringResource(R.string.sound_now_short) else null,
                         )
-                    }
-                    Text(stringResource(R.string.header_sub), color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium)
-                    Gap(16.dp)
-                    Row {
-                        // "–" until today's history has loaded, instead of a 0 that then jumps.
-                        BigStat(today?.size?.toString() ?: "–", stringResource(R.string.stat_today), Modifier.weight(1f))
-                        BigStat(handled?.toString() ?: "–", stringResource(R.string.stat_handled), Modifier.weight(1f))
-                        BigStat(waiting.toString(), stringResource(R.string.stat_waiting), Modifier.weight(1f))
-                    }
-                    if (soundOn) {
-                        Gap(12.dp)
-                        Pill(stringResource(R.string.sound_control_pill), Color.White.copy(alpha = 0.2f))
+                        if (now.isNotEmpty()) Text(now.joinToString(" · "), Modifier.padding(top = 2.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
                     }
                 }
-            }
 
-            (Updater.state.value as? Updater.State.Available)?.let { up ->
-                item(key = "update") { UpdateBanner(up.release.version, onSettings) }
-            }
+                Updater.waiting()?.let { up -> item(key = "update") { UpdateBanner(up.version, onUpdates) } }
 
-            if (!access) item { AccessCard() }
+                if (!access) item(key = "access") { AccessCard() }
 
-            items(suggestions.orEmpty(), key = { "suggest:" + it.pkg }) { s ->
-                SuggestionCard(
-                    s,
-                    Modifier.animateItem(),
-                    onAdd = { Store.save(Rule(apps = listOf(s.pkg), action = Suggest.action())); view.confirmBuzz() },
-                    onEditFirst = { onSuggested(s.pkg, Suggest.action()) },
-                )
-            }
+                if (copiesBlocked) item(key = "noshow") {
+                    WarnCard(
+                        stringResource(R.string.noshow_title),
+                        stringResource(R.string.noshow_body) +
+                            if (copyRules.any { it.action.type == ActionType.SECRET }) " " + stringResource(R.string.noshow_secret) else "",
+                    ) { WarnButton(stringResource(R.string.allow)) { openOwnNotifications(ctx) } }
+                }
 
-            items(cleanup.orEmpty(), key = { "cleanup:" + it.rule.id }) { c ->
-                CleanupCard(c, Modifier.animateItem())
+                if (waitingAdvice > 0) item(key = "suggestions") {
+                    val res = ctx.resources
+                    val n = waitingAdvice
+                    LinkCard(
+                        res.getQuantityString(R.plurals.n_suggestions, n, n),
+                        listOfNotNull(
+                            if (suggestions.isEmpty()) null else res.getQuantityString(R.plurals.n_busy, suggestions.size, suggestions.size),
+                            if (cleanup.isEmpty()) null else res.getQuantityString(R.plurals.n_cleanup, cleanup.size, cleanup.size),
+                        ).joinToString(", "),
+                    ) { sheet = "suggestions" }
+                }
             }
 
             if (rules.isEmpty()) {
-                item { EmptyRules(onNew) }
+                item(key = "empty") { EmptyRules(onNew) }
             } else {
-                if (rules.size > 1) item {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        trailingIcon = {
-                            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, stringResource(R.string.clear_search)) }
-                        },
-                        label = { Text(stringResource(R.string.rules_search)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                if (!searchOpen) item(key = "count") {
+                    Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                ctx.resources.getQuantityString(R.plurals.n_rules, rules.size, rules.size),
+                                Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (rules.size > 1) Text(stringResource(R.string.rules_order_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            // Rules skip some notifications because of a setting: say so where you'd wonder about it.
+                            if (Store.minImportance > 0) Text(
+                                stringResource(R.string.rules_look_at, stringResource(if (Store.minImportance == 3) R.string.imp_default else R.string.imp_high)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (rules.size > 1) IconButton(onClick = { searchOpen = true }) { Icon(Icons.Default.Search, stringResource(R.string.rules_search)) }
+                    }
                 }
-                if (found.isEmpty()) item {
+                if (found.isEmpty()) item(key = "none") {
                     Text(
                         stringResource(R.string.rules_search_none, query.trim()),
                         style = MaterialTheme.typography.bodyMedium,
@@ -205,26 +243,62 @@ fun RulesScreen(
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
                 }
-                if (query.isBlank()) item {
-                    Text(
-                        stringResource(R.string.rules_order_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                items(found, key = { it.id }) { r ->
+                    RuleCard(
+                        r,
+                        usedToday = if (counting) perRule[r.id] ?: 0 else null,
+                        Modifier.animateItem(),
+                        // Moving works on the whole list, so not while only a part of it is showing.
+                        up = !searchOpen && r.id != rules.first().id,
+                        down = !searchOpen && r.id != rules.last().id,
+                        onEdit = { onEdit(r.id) },
+                        onSound = onSound,
                     )
                 }
-                items(found, key = { it.id }) { r ->
-                    RuleCard(r, perRule[r.id] ?: 0, Modifier.animateItem(), first = r.id == rules.first().id, last = r.id == rules.last().id, onEdit = { onEdit(r.id) }, onSettings = onSettings)
+                if (!searchOpen) item(key = "ideas") { LinkCard(stringResource(R.string.ideas_more), null) { sheet = "ideas" } }
+            }
+        }
+    }
+
+    when (sheet) {
+        "ideas" -> Sheet(onDismiss = { sheet = null }) {
+            Text(stringResource(R.string.ideas_more), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Ideas()
+        }
+        "suggestions" -> Sheet(onDismiss = { sheet = null }) {
+            suggestions.forEach { s ->
+                key(s.pkg) {
+                    SuggestionCard(
+                        s,
+                        onAdd = { Store.save(Rule(apps = listOf(s.pkg), action = Suggest.action())); view.confirmBuzz() },
+                        onEditFirst = { sheet = null; onSuggested(s.pkg, Suggest.action()) },
+                    )
                 }
             }
+            // Deleting shows a message with Undo at the bottom of the page, which the sheet would cover.
+            cleanup.forEach { c -> key(c.rule.id) { CleanupCard(c, onDeleted = { sheet = null }) } }
         }
     }
 }
 
-/** A new version is on GitHub: tap to go to Settings → Updates. */
+/** A row that leads somewhere. */
 @Composable
-private fun UpdateBanner(version: String, onSettings: () -> Unit) {
-    PlainCard(onClick = onSettings) {
+private fun LinkCard(title: String, body: String?, onClick: () -> Unit) {
+    PlainCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (body != null) Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A new version is on GitHub: tap to go to the update in Settings. */
+@Composable
+private fun UpdateBanner(version: String, onClick: () -> Unit) {
+    PlainCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Dot(Gradients.solid(dev.hush.Category.CHANGE), 10.dp)
             Text(
@@ -237,36 +311,54 @@ private fun UpdateBanner(version: String, onSettings: () -> Unit) {
     }
 }
 
-/** Notification access is off: explain how to switch it on, including Android's "restricted setting". */
+/** Something stops Hush from working: what, and a button to fix it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AccessCard() {
-    val ctx = LocalContext.current
+private fun WarnCard(title: String, body: String, small: String? = null, buttons: @Composable () -> Unit) {
     GradientCard(Gradients.warn) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Warning, null, tint = Color.White)
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.access_title), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
         Gap(6.dp)
-        Text(stringResource(R.string.access_body), color = Color.White, style = MaterialTheme.typography.bodyMedium)
-        Gap(6.dp)
-        Text(stringResource(R.string.access_restricted), color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodySmall)
+        Text(body, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+        if (small != null) Text(small, Modifier.padding(top = 6.dp), color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodySmall)
         Gap(12.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = {
-                    val cn = ComponentName(ctx, HushListener::class.java).flattenToString()
-                    runCatching {
-                        ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, cn))
-                    }.onFailure { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Brand.WarnInk),
-            ) { Text(stringResource(R.string.access_open)) }
-            OutlinedButton(
-                onClick = { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))) },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-            ) { Text(stringResource(R.string.access_app_info)) }
-        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+    }
+}
+
+@Composable
+private fun WarnButton(text: String, onClick: () -> Unit) {
+    Button(onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Brand.WarnInk)) { Text(text) }
+}
+
+/** Android's page with the notification access switch. */
+fun openAccess(ctx: Context) {
+    val cn = ComponentName(ctx, HushListener::class.java).flattenToString()
+    runCatching {
+        ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, cn))
+    }.onFailure { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+}
+
+/**
+ * Notification access is off: how to switch it on, including Android's "restricted setting".
+ * short: only this text and the button (History, where the full explanation would push the list away).
+ */
+@Composable
+fun AccessCard(short: String? = null) {
+    val ctx = LocalContext.current
+    WarnCard(
+        stringResource(R.string.access_title),
+        short ?: stringResource(R.string.access_body),
+        if (short == null) stringResource(R.string.access_restricted) else null,
+    ) {
+        WarnButton(stringResource(R.string.access_open)) { openAccess(ctx) }
+        if (short == null) OutlinedButton(
+            onClick = { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))) },
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+        ) { Text(stringResource(R.string.access_app_info)) }
     }
 }
 
@@ -280,31 +372,44 @@ fun promotionsRule(ctx: Context) = Rule(
 /** No rules yet: a short explanation and some rules to add with one tap. */
 @Composable
 private fun EmptyRules(onNew: () -> Unit) {
-    val ctx = LocalContext.current
-    val ideas = listOf(
-        Rule(name = ctx.getString(R.string.idea_codes), action = Action(ActionType.COPY_CODE)),
-        Rule(name = ctx.getString(R.string.idea_cooldown), action = Action(ActionType.COOLDOWN, minutes = 3)),
-        Rule(
-            name = ctx.getString(R.string.idea_night),
-            conditions = listOf(dev.hush.Condition(dev.hush.CondType.TIME, from = 23 * 60, to = 7 * 60)),
-            filter = Filter(words = listOf(ctx.getString(R.string.idea_night_word)), not = true),
-            action = Action(ActionType.MUTE),
-        ),
-        Rule(
-            name = ctx.getString(R.string.idea_old),
-            conditions = listOf(dev.hush.Condition(dev.hush.CondType.AGE, age = 1440)),
-            action = Action(ActionType.DISMISS),
-        ),
-        promotionsRule(ctx),
-    )
     PlainCard {
         Text(stringResource(R.string.empty_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Gap(4.dp)
         Text(stringResource(R.string.empty_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Gap(12.dp)
         Text(stringResource(R.string.empty_ideas), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Gap(8.dp)
+        Ideas()
+        Gap(12.dp)
+        Button(onClick = onNew) { Text(stringResource(R.string.empty_own)) }
+    }
+}
+
+/** Ready-made rules to add with one tap. */
+@Composable
+private fun Ideas() {
+    val ctx = LocalContext.current
+    val ideas = remember {
+        listOf(
+            Rule(name = ctx.getString(R.string.idea_codes), action = Action(ActionType.COPY_CODE)),
+            Rule(name = ctx.getString(R.string.idea_cooldown), action = Action(ActionType.COOLDOWN, minutes = 3)),
+            Rule(
+                name = ctx.getString(R.string.idea_night),
+                conditions = listOf(dev.hush.Condition(dev.hush.CondType.TIME, from = 23 * 60, to = 7 * 60)),
+                filter = Filter(words = listOf(ctx.getString(R.string.idea_night_word)), not = true),
+                action = Action(ActionType.MUTE),
+            ),
+            Rule(
+                name = ctx.getString(R.string.idea_old),
+                conditions = listOf(dev.hush.Condition(dev.hush.CondType.AGE, age = 1440)),
+                action = Action(ActionType.DISMISS),
+            ),
+            promotionsRule(ctx),
+        )
+    }
+    val names = Store.rules().map { it.name }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ideas.forEach { r ->
-            Gap(8.dp)
             Row(
                 Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -315,16 +420,19 @@ private fun EmptyRules(onNew: () -> Unit) {
                     Text(r.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                     Text(Sentence.annotated(ctx, r, MaterialTheme.colorScheme.primary), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = { Store.save(r) }) { Text(stringResource(R.string.add)) }
+                val there = r.name in names
+                TextButton(onClick = { Store.save(r) }, enabled = !there) { Text(stringResource(if (there) R.string.added else R.string.add)) }
             }
         }
-        Gap(12.dp)
-        Button(onClick = onNew) { Text(stringResource(R.string.empty_own)) }
     }
 }
 
+/**
+ * What the rule does, then when. The full sentence is in the editor. usedToday: null when nothing is counted.
+ * up/down: can it move that way?
+ */
 @Composable
-private fun RuleCard(r: Rule, matchedToday: Int, modifier: Modifier, first: Boolean, last: Boolean, onEdit: () -> Unit, onSettings: () -> Unit) {
+private fun RuleCard(r: Rule, usedToday: Int?, modifier: Modifier, up: Boolean, down: Boolean, onEdit: () -> Unit, onSound: () -> Unit) {
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
@@ -355,17 +463,30 @@ private fun RuleCard(r: Rule, matchedToday: Int, modifier: Modifier, first: Bool
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Switch(checked = r.enabled, onCheckedChange = { on -> Store.update(r.id) { it.copy(enabled = on, pausedUntil = 0) } })
+                val name = Sentence.ruleName(ctx, r)
+                Switch(
+                    checked = r.enabled,
+                    onCheckedChange = { on -> Store.update(r.id) { it.copy(enabled = on, pausedUntil = 0) } },
+                    modifier = Modifier.semantics { contentDescription = name },
+                )
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         if (paused) DropdownMenuItem(text = { Text(stringResource(R.string.menu_resume)) }, onClick = { menu = false; Store.update(r.id) { it.copy(pausedUntil = 0) } })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.menu_disable_for)) }, onClick = { menu = false; dialog = "pause" })
-                        if (!first) DropdownMenuItem(text = { Text(stringResource(R.string.menu_up)) }, onClick = { menu = false; Store.move(r.id, -1) })
-                        if (!last) DropdownMenuItem(text = { Text(stringResource(R.string.menu_down)) }, onClick = { menu = false; Store.move(r.id, 1) })
+                        // Pausing a rule that's off would switch it on afterwards.
+                        if (r.enabled) DropdownMenuItem(text = { Text(stringResource(R.string.menu_disable_for)) }, onClick = { menu = false; dialog = "pause" })
+                        val all = Store.rules().size
+                        if (up) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.menu_top)) }, onClick = { menu = false; Store.move(r.id, -all) })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.menu_up)) }, onClick = { menu = false; Store.move(r.id, -1) })
+                        }
+                        if (down) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.menu_down)) }, onClick = { menu = false; Store.move(r.id, 1) })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.menu_bottom)) }, onClick = { menu = false; Store.move(r.id, all) })
+                        }
                         DropdownMenuItem(text = { Text(stringResource(R.string.menu_rename)) }, onClick = { menu = false; dialog = "rename" })
                         if (r.enabled && !r.isAged() && r.action.type.appliesNow()) DropdownMenuItem(
                             text = { Text(stringResource(R.string.menu_run_now)) },
@@ -381,20 +502,21 @@ private fun RuleCard(r: Rule, matchedToday: Int, modifier: Modifier, first: Bool
                 }
             }
             Column(Modifier.padding(end = 12.dp)) {
-                Gap(4.dp)
-                Text(Sentence.annotated(ctx, r, MaterialTheme.colorScheme.primary), style = MaterialTheme.typography.bodyMedium)
-                Gap(8.dp)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    when {
-                        !r.enabled -> Pill(stringResource(R.string.rule_off), MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
-                        paused -> Pill(stringResource(R.string.rule_paused_until, clock(r.pausedUntil)), Gradients.solid(dev.hush.Category.ATTENTION))
-                        else -> Pill(
-                            if (matchedToday == 0) stringResource(R.string.rule_none_today) else stringResource(R.string.rule_matched_today, matchedToday),
-                            if (matchedToday == 0) MaterialTheme.colorScheme.surfaceContainerHigh else Gradients.solid(cat),
-                            if (matchedToday == 0) MaterialTheme.colorScheme.onSurfaceVariant else Color.White,
-                        )
+                Text(Sentence.what(ctx, r), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                val whenLine = Sentence.whenLine(ctx, r)
+                if (whenLine.isNotEmpty()) Text(whenLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+                when {
+                    !r.enabled -> Text(stringResource(R.string.rule_off), style = MaterialTheme.typography.labelMedium, color = quiet)
+                    paused -> Pill(stringResource(R.string.rule_paused_until, clock(r.pausedUntil)), Gradients.solid(dev.hush.Category.ATTENTION), modifier = Modifier.padding(top = 6.dp))
+                    needsSound -> TextButton(onClick = onSound, contentPadding = PaddingValues(0.dp)) {
+                        Icon(Icons.Default.Warning, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.rule_needs_sound), Modifier.padding(start = 6.dp), color = MaterialTheme.colorScheme.error)
                     }
-                    if (needsSound) TextButton(onClick = onSettings) { Text(stringResource(R.string.rule_needs_sound), color = MaterialTheme.colorScheme.error) }
+                    // "Remove from history" rules leave no trace, so there's nothing to count.
+                    usedToday == null || r.action.type == ActionType.REMOVE_HISTORY -> {}
+                    usedToday == 0 -> Text(stringResource(R.string.rule_none_today), style = MaterialTheme.typography.labelMedium, color = quiet)
+                    else -> Text(stringResource(R.string.rule_matched_today, usedToday), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -460,7 +582,13 @@ fun RenameDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Uni
  * none match (after saving); from the rule's menu, say so.
  */
 fun offerRunNow(ctx: Context, notifier: Notifier?, r: Rule, quietIfNone: Boolean) {
-    if (notifier == null || r.isAged() || !r.action.type.appliesNow()) return
+    if (notifier == null) return
+    // It would leave every notification alone: say why, also right after saving.
+    if (r.enabled && r.action.type.makesCopy() && !Own.mayShow(ctx, Own.CH_COPIES)) {
+        notifier.show(ctx.getString(R.string.now_blocked), ctx.getString(R.string.allow)) { openOwnNotifications(ctx) }
+        return
+    }
+    if (r.isAged() || !r.action.type.appliesNow()) return
     val listener = HushListener.instance
     val n = listener?.matchingNow(r)?.size ?: 0
     if (n == 0) {
@@ -479,11 +607,11 @@ fun offerRunNow(ctx: Context, notifier: Notifier?, r: Rule, quietIfNone: Boolean
 /** A rule that may be worth deleting: unused for two weeks, or its app is gone. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CleanupCard(c: Suggest.Cleanup, modifier: Modifier) {
+private fun CleanupCard(c: Suggest.Cleanup, onDeleted: () -> Unit) {
     val ctx = LocalContext.current
     val notifier = LocalNotifier.current
     val r = c.rule
-    PlainCard(modifier) {
+    PlainCard {
         Text(stringResource(R.string.clean_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Gap(6.dp)
         Text(Sentence.ruleName(ctx, r), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -495,10 +623,13 @@ private fun CleanupCard(c: Suggest.Cleanup, modifier: Modifier) {
         Gap(10.dp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
+                // Its place in the list is its priority, so Undo puts it back right there.
+                val at = Store.rules().indexOfFirst { it.id == r.id }
                 Store.delete(r.id)
                 Suggest.forget(ctx, r.id)
+                onDeleted()
                 notifier?.show(ctx.getString(R.string.clean_deleted), ctx.getString(R.string.undo)) {
-                    Store.save(r)
+                    Store.save(r, at)
                     Suggest.restart(ctx, r.id)
                 }
             }) { Text(stringResource(R.string.menu_delete)) }
@@ -514,10 +645,10 @@ private fun CleanupCard(c: Suggest.Cleanup, modifier: Modifier) {
 
 /** "This app sends a lot and you hardly open it": a rule to add with one tap, or to edit first. */
 @Composable
-private fun SuggestionCard(s: Suggest.Item, modifier: Modifier, onAdd: () -> Unit, onEditFirst: () -> Unit) {
+private fun SuggestionCard(s: Suggest.Item, onAdd: () -> Unit, onEditFirst: () -> Unit) {
     val ctx = LocalContext.current
     val a = Suggest.action()
-    PlainCard(modifier) {
+    PlainCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(s.pkg, 32.dp)
             Spacer(Modifier.width(10.dp))
