@@ -225,6 +225,8 @@ data class Action(
     /** Custom alert: "app", "none" or a sound URI. */
     val sound: String = "app",
     val soundName: String = "",
+    /** Snooze button: until this time of day (minutes after midnight) instead of for some minutes; -1 = off. */
+    val until: Int = -1,
 ) {
     /** Hush has to take over notification sounds for these to work. */
     fun needsSoundControl(): Boolean =
@@ -242,6 +244,7 @@ data class Action(
         .put("vibration", vibration)
         .put("sound", sound)
         .put("soundName", soundName)
+        .put("until", until)
 
     companion object {
         fun defaults(t: ActionType): Action = when (t) {
@@ -262,6 +265,7 @@ data class Action(
             vibration = o.optString("vibration", "app"),
             sound = o.optString("sound", "app"),
             soundName = o.optString("soundName"),
+            until = o.optInt("until", -1),
         )
     }
 }

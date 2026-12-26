@@ -28,14 +28,18 @@ object Batches {
 
     /** True when this notification is coming back from a batch now (and forgets it). */
     fun release(ctx: Context, key: String, now: Long): Boolean {
-        val raw = prefs(ctx).getString(key, null) ?: return false
-        val due = runCatching { JSONObject(raw).optLong("due") }.getOrDefault(0L)
+        if (!has(ctx, key)) return false
+        val due = due(ctx, key)
         val back = Engine.isComeback(now, due)
         if (!back && now < due) return false
         prefs(ctx).edit().remove(key).apply()
         version.intValue++
         return back
     }
+
+    /** When this batched notification comes back; 0 if unknown. */
+    fun due(ctx: Context, key: String): Long =
+        runCatching { JSONObject(prefs(ctx).getString(key, null) ?: "{}").optLong("due") }.getOrDefault(0L)
 
     fun has(ctx: Context, key: String): Boolean = prefs(ctx).contains(key)
 

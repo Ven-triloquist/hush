@@ -217,6 +217,7 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, sta
                 Note(stringResource(R.string.editor_pick_action))
             }
 
+            OutlinedButton(onClick = { sheet = "test" }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.test_button)) }
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -243,6 +244,10 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, sta
     when {
         s == "apps" -> AppsSheet(apps, onDismiss = { sheet = null }) { apps = it; sheet = null }
         s == "filter" -> FilterSheet(filter, suggestions, onDismiss = { sheet = null }) { filter = it; sheet = null }
+        s == "test" -> TestSheet(
+            remember(apps, filter, conditions, action) { Rule(apps = apps, filter = filter?.cleaned(), conditions = conditions, action = action ?: Action()) },
+            onDismiss = { sheet = null },
+        )
         s == "action" -> ActionSheet(action?.type, aged, onDismiss = { sheet = null }) { t ->
             action = if (action?.type == t) action else Action.defaults(t)
             sheet = null
@@ -682,7 +687,14 @@ private fun ActionOptions(a: Action, onChange: (Action) -> Unit) {
         }
         ActionType.SNOOZE_BUTTON -> {
             Text(stringResource(R.string.opt_snooze_for), style = label)
-            Choices(listOf(15, 30, 60, 120).map { it to stringResource(R.string.min_short, it) }, a.minutes) { onChange(a.copy(minutes = it)) }
+            Choices(
+                listOf(15, 30, 60, 120).map { it to stringResource(R.string.min_short, it) } +
+                    (-1 to if (a.until >= 0) stringResource(R.string.opt_until, Sentence.hhmm(a.until)) else stringResource(R.string.opt_until_pick)),
+                if (a.until >= 0) -1 else a.minutes,
+            ) { m ->
+                if (m > 0) onChange(a.copy(minutes = m, until = -1))
+                else pickTime(ctx, if (a.until >= 0) a.until else 18 * 60) { onChange(a.copy(until = it)) }
+            }
         }
         ActionType.SECRET -> OutlinedTextField(
             value = a.text,

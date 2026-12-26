@@ -14,10 +14,13 @@ import dev.hush.Apps
 import dev.hush.Category
 import dev.hush.CondType
 import dev.hush.Condition
+import dev.hush.Engine
 import dev.hush.Filter
 import dev.hush.FilterKind
+import dev.hush.History
 import dev.hush.R
 import dev.hush.Rule
+import dev.hush.Store
 import java.text.DateFormatSymbols
 import java.util.Calendar
 import java.util.Locale
@@ -141,7 +144,8 @@ object Sentence {
                 a.times.sorted().joinToString(" " + ctx.getString(R.string.f_or) + " ") { hhmm(it) },
             )
             ActionType.BATCH_EVERY -> ctx.getString(R.string.a_batch_every, a.hours)
-            ActionType.SNOOZE_BUTTON -> ctx.getString(R.string.a_snooze, a.minutes)
+            ActionType.SNOOZE_BUTTON ->
+                if (a.until >= 0) ctx.getString(R.string.a_snooze_until, hhmm(a.until)) else ctx.getString(R.string.a_snooze, a.minutes)
             ActionType.SECRET -> ctx.getString(R.string.a_secret, a.text.ifBlank { ctx.getString(R.string.secret_default) })
             ActionType.STICKY -> ctx.getString(R.string.a_sticky)
             ActionType.COPY_CODE -> ctx.getString(R.string.a_code)
@@ -230,6 +234,30 @@ object Sentence {
         }
         append(" "); append(ctx.getString(R.string.s_then)); append(" ")
         withStyle(bold) { append(action(ctx, r.action)) }
+    }
+
+    /** Why a rule left (or would leave) a notification from History alone. */
+    fun miss(ctx: Context, r: Rule, m: Engine.Miss): String = when (m.part) {
+        Engine.Part.APP -> ctx.getString(R.string.miss_app)
+        Engine.Part.IMPORTANCE -> ctx.getString(if (m.known) R.string.miss_importance else R.string.miss_importance_unknown)
+        Engine.Part.TEXT -> ctx.getString(R.string.miss_text, filter(ctx, r.filter))
+        Engine.Part.CODE -> ctx.getString(R.string.o_nocode)
+        Engine.Part.CONDITION -> ctx.getString(
+            if (m.known) R.string.miss_condition else R.string.miss_unknown,
+            m.condition?.let { condition(ctx, it) }.orEmpty(),
+        )
+    }
+
+    /** What this rule did with a notification from History, or why it did nothing. */
+    fun why(ctx: Context, r: Rule, e: History.Entry): String {
+        val misses = Engine.misses(r, e, Store.minImportance)
+        return when {
+            r.id in e.rules -> ctx.getString(R.string.why_ran)
+            misses.isNotEmpty() -> misses.joinToString("\n") { miss(ctx, r, it) }
+            !r.activeAt(System.currentTimeMillis()) -> ctx.getString(R.string.why_off)
+            r.isAged() -> ctx.getString(R.string.why_aged, duration(ctx, r.ageMinutes()))
+            else -> ctx.getString(R.string.why_fits)
+        }
     }
 
     /** History outcome codes ("MUTE,SPEAK") in plain words. */

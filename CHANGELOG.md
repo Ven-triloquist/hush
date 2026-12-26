@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+- **Test a rule on History**: the rule editor has a **Test on History** button. It shows which notifications of the last 14 days the rule would have caught, and for the others why not. Nothing happens to them.
+- **What did my rules do?**: tap a notification in History to see, for each rule that looks at that app, whether it ran and what stopped it if it didn’t. Notifications from before this version don’t have everything needed (whether the screen was on, for example); Hush says so where that matters.
+- **Search in History**: finds words in the app name, title or text, across all 14 days.
+- **Notifications come back after a restart**: about a minute after the phone restarts, Hush puts back copies of notifications the apps don’t send again themselves. Batched and snoozed ones come back at their own time. A copy opens the app, not the exact message. The switch is in Settings, under **After a restart**, and is on by default.
+- **Snooze until a set time**: the snooze button can now snooze until a time like 18:00, not only for 15 to 120 minutes.
+
 ## 0.6.1
 - **Copy verification codes no longer blocks other rules**: it used to claim every notification, even ones without a code, so Dismiss, Batch, Secret and Sticky rules below it never ran on new notifications. Now it steps in only when there is a code.
 - **Contains**: a word you typed is kept when you tap **Done** without tapping **+** first. It used to be dropped, which could leave a rule on “anything”.

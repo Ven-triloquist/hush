@@ -187,6 +187,12 @@ fun SettingsScreen(modifier: Modifier, onLog: () -> Unit) {
         Radio(stringResource(R.string.hist_off), null, Store.historyMode == "off") { Store.historyMode = "off" }
         TextButton(onClick = { confirm = "history" }) { Text(stringResource(R.string.hist_clear)) }
 
+        // ---- after a restart ----
+        SectionTitle(stringResource(R.string.set_restore))
+        SettingRow(stringResource(R.string.restore_on), stringResource(R.string.restore_help)) {
+            Switch(checked = Store.restore, onCheckedChange = { Store.restore = it })
+        }
+
         // ---- backup ----
         SectionTitle(stringResource(R.string.set_backup))
         Text(stringResource(R.string.backup_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

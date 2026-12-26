@@ -21,11 +21,12 @@ destinations (3): Rules · History · Settings        (NavigationBar)
 screens:
   rules            tab root     → task edit/{id}, task new, task new/{pkg} (full-screen, X + Save)
   history          tab root     → Summary app tap filters the list (‹ Summary chip; back returns to Summary)
+                                → search field on top covers all 14 days (back clears it)
                                 → sheet notification detail → task new/{pkg}
   settings         tab root     → push log
   log              push (back arrow)
 entry points: new ← FAB (Rules) · new/{pkg} ← History detail / Summary "Make a rule" / suggestion "Edit first"
-sheets: apps, contains, condition, action (editor); notification detail (History)
+sheets: apps, contains, condition, action, test on History (editor); notification detail (History)
 back: system back = top-bar back; editor asks before discarding changes; History app filter → Summary;
       back on History/Settings returns to Rules (BackHandler in App.kt)
 deep links: none (Hush's own notifications open the original app)
@@ -65,5 +66,8 @@ max taps to any core screen: 2
 - 2026-12-13 0.5.0: the user asked for active update prompts (same in PageWatch and WristLink): one
   notification per version on its own "Updates" channel, and an AlertDialog on app open (Update now /
   Later). The dialog only shows on the tab screens, never over the rule editor.
+- 2026-12-26 0.7.0: History rows are one shared `EntryRow`, also used by the rule test sheet, where a
+  note (why the rule left it alone) takes the place of the outcome pill. While searching, the hero card
+  and day chips make room for one line with the number found.
 - Open: the notification permission is asked on first launch (tell #52); better at the moment a
   rule first needs Hush's own notifications.

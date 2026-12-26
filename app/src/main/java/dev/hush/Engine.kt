@@ -108,6 +108,32 @@ object Engine {
         return rule.conditions.all { it.holds(env) }
     }
 
+    /** The parts of a rule that can stop it. */
+    enum class Part { APP, IMPORTANCE, TEXT, CONDITION, CODE }
+
+    /** Why a rule wouldn't run on a notification from History. known = false: History didn't save that part. */
+    data class Miss(val part: Part, val condition: Condition? = null, val known: Boolean = true)
+
+    /** Everything that stops this rule on a notification from History; empty = it fits. Not whether the rule is on. */
+    fun misses(rule: Rule, e: History.Entry, minImportance: Int): List<Miss> {
+        val out = ArrayList<Miss>()
+        if (rule.apps.isNotEmpty() && e.pkg !in rule.apps) out += Miss(Part.APP)
+        val importance = e.importance()
+        if (minImportance > 0 && (importance == null || importance < minImportance)) out += Miss(Part.IMPORTANCE, known = importance != null)
+        val text = e.raw.ifEmpty { e.title + "\n" + e.body }
+        if (rule.filter?.matches(norm(text)) == false) out += Miss(Part.TEXT)
+        if (rule.action.type == ActionType.COPY_CODE && findCode(text) == null) out += Miss(Part.CODE)
+        val env = e.env()
+        for (c in rule.conditions) when {
+            // The time is always known; the rest of the phone's state only since 0.7.0.
+            c.type == CondType.TIME -> if (!c.holds(env ?: Env(e.time, false, false, false, 2))) out += Miss(Part.CONDITION, c)
+            c.type == CondType.AGE -> {}
+            env == null -> out += Miss(Part.CONDITION, c, known = false)
+            !c.holds(env) -> out += Miss(Part.CONDITION, c)
+        }
+        return out
+    }
+
     /**
      * Would Android itself have made a sound or vibration for this notification?
      * Used when Hush has taken over sounds, so it plays them only where Android would have.

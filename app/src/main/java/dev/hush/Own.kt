@@ -11,6 +11,7 @@ import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import android.widget.Toast
+import dev.hush.ui.Sentence
 
 /**
  * Hush's own notifications. Android doesn't let one app change another app's notification,
@@ -20,10 +21,13 @@ import android.widget.Toast
 object Own {
     const val CH_COPIES = "copies"
     const val CH_INFO = "info"
+    const val CH_RESTORED = "restored"
     const val TAG_COPY = "copy"
     const val TAG_INFO = "info"
     const val EXTRA_KIND = "dev.hush.kind"
     const val EXTRA_PKG = "dev.hush.pkg"
+    /** This copy's text may not be saved for after a restart. */
+    const val EXTRA_PRIVATE = "dev.hush.private"
 
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -39,12 +43,19 @@ object Own {
                 description = ctx.getString(R.string.ch_info_desc)
             }
         )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_RESTORED, ctx.getString(R.string.ch_restored), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = ctx.getString(R.string.ch_restored_desc)
+                setSound(null, null)
+                enableVibration(false)
+            }
+        )
     }
 
     fun idFor(key: String): Int = key.hashCode() and 0x7fffffff
 
     /** Posts the changed copy of a notification. Returns its id. */
-    fun post(ctx: Context, sbn: StatusBarNotification, info: NotifInfo, a: Action): Int {
+    fun post(ctx: Context, sbn: StatusBarNotification, info: NotifInfo, a: Action, private: Boolean): Int {
         val n = sbn.notification
         val id = idFor(sbn.key)
         val b = Notification.Builder(ctx, CH_COPIES)
@@ -56,6 +67,7 @@ object Own {
             .addExtras(Bundle().apply {
                 putString(EXTRA_KIND, a.type.name)
                 putString(EXTRA_PKG, info.pkg)
+                putBoolean(EXTRA_PRIVATE, private)
             })
         when (a.type) {
             ActionType.SECRET -> {
@@ -75,12 +87,16 @@ object Own {
                 if (large != null) b.setLargeIcon(large)
                 if (a.type == ActionType.STICKY) {
                     b.setOngoing(true).setAutoCancel(false)
-                    b.addAction(action(ctx, ctx.getString(R.string.btn_done), ActionReceiver.DONE, id, 0))
+                    b.addAction(action(ctx, ctx.getString(R.string.btn_done), ActionReceiver.DONE, id))
                     n.actions?.take(2)?.forEach { b.addAction(it) }
                 } else {
                     b.setAutoCancel(true)
                     b.addAction(
-                        action(ctx, ctx.getString(R.string.btn_snooze, a.minutes), ActionReceiver.SNOOZE, id, a.minutes)
+                        action(
+                            ctx,
+                            if (a.until >= 0) ctx.getString(R.string.btn_snooze_until, Sentence.hhmm(a.until)) else ctx.getString(R.string.btn_snooze, a.minutes),
+                            ActionReceiver.SNOOZE, id, a.minutes, a.until,
+                        )
                     )
                     n.actions?.take(2)?.forEach { b.addAction(it) }
                 }
@@ -90,10 +106,10 @@ object Own {
         return id
     }
 
-    private fun action(ctx: Context, label: String, what: String, id: Int, minutes: Int): Notification.Action {
+    fun action(ctx: Context, label: String, what: String, id: Int, minutes: Int = 0, until: Int = -1): Notification.Action {
         val pi = PendingIntent.getBroadcast(
             ctx, id,
-            Intent(ctx, ActionReceiver::class.java).setAction(what).putExtra("id", id).putExtra("minutes", minutes),
+            Intent(ctx, ActionReceiver::class.java).setAction(what).putExtra("id", id).putExtra("minutes", minutes).putExtra("until", until),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_stat), label, pi).build()
@@ -127,6 +143,7 @@ class ActionReceiver : BroadcastReceiver() {
         const val DONE = "dev.hush.DONE"
         const val REMIND = "dev.hush.REMIND"
         const val AGED = "dev.hush.AGED"
+        const val RESTORE = "dev.hush.RESTORE"
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
@@ -136,10 +153,14 @@ class ActionReceiver : BroadcastReceiver() {
             SNOOZE -> {
                 val id = intent.getIntExtra("id", 0)
                 val minutes = intent.getIntExtra("minutes", 30)
-                val ok = HushListener.instance?.snoozeOwn(id, minutes) ?: false
+                val until = intent.getIntExtra("until", -1)
+                val now = System.currentTimeMillis()
+                val at = if (until >= 0) Engine.nextBatch(now, listOf(until)) else now + minutes * 60_000L
+                val ok = HushListener.instance?.snoozeOwn(id, at) ?: false
                 Toast.makeText(
                     ctx,
-                    if (ok) ctx.getString(R.string.snoozed_toast, minutes) else ctx.getString(R.string.not_connected_toast),
+                    if (ok && until >= 0) ctx.getString(R.string.snoozed_until_toast, clock(at))
+                    else if (ok) ctx.getString(R.string.snoozed_toast, minutes) else ctx.getString(R.string.not_connected_toast),
                     Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -149,6 +170,8 @@ class ActionReceiver : BroadcastReceiver() {
             }
             REMIND -> intent.data?.lastPathSegment?.let { Reminders.fire(ctx, it) }
             AGED -> HushListener.instance?.checkAged() ?: HushLog.add("Showing-for check: not connected")
+            // Not connected: it's delivered as soon as Hush connects again.
+            RESTORE -> HushListener.instance?.deliverRestored()
         }
     }
 }

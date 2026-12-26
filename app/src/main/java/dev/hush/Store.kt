@@ -10,6 +10,7 @@ import org.json.JSONObject
 object Store {
     private const val KEY_RULES = "rules"
     private const val KEY_SOUND = "sound"
+    private const val KEY_RESTORE = "restore"
     private lateinit var prefs: SharedPreferences
 
     /** Bumped on every change, so Compose screens that read settings or rules redraw. */
@@ -24,6 +25,8 @@ object Store {
         when (key) {
             KEY_RULES -> HushListener.instance?.onRulesChanged()
             KEY_SOUND -> HushListener.instance?.applyHints()
+            // History off: the texts kept for after a restart go too.
+            KEY_RESTORE, "history" -> HushListener.instance?.saveShowing()
         }
     }
 
@@ -58,6 +61,11 @@ object Store {
     var suggestions: Boolean
         get() { version.intValue; return prefs.getBoolean("suggestions", true) }
         set(v) = prefs.edit().putBoolean("suggestions", v).apply()
+
+    /** Put notifications back after the phone restarts. */
+    var restore: Boolean
+        get() { version.intValue; return prefs.getBoolean(KEY_RESTORE, true) }
+        set(v) = prefs.edit().putBoolean(KEY_RESTORE, v).apply()
 
     fun soundControlWanted(): Boolean = when (soundControl) {
         "always" -> true

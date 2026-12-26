@@ -31,7 +31,18 @@ object History {
         val rules: List<String>,
         /** What Hush did, as codes like "MUTE" or "BATCH:1733900000000", comma separated. */
         val outcome: String,
-    )
+        /** Everything readable in it, so a rule can be tested on it later. Empty for entries from before 0.7.0. */
+        val raw: String = "",
+        /** The phone at that moment: "screen on,in call,do not disturb,ringer,importance". Empty: not saved. */
+        val state: String = "",
+    ) {
+        private fun numbers(): List<Int>? = state.split(',').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 5 }
+        fun env(): Env? = numbers()?.let { Env(time, it[0] == 1, it[1] == 1, it[2] == 1, it[3]) }
+        fun importance(): Int? = numbers()?.get(4)
+
+        /** A second entry for a notification that was already saved when it arrived. */
+        fun isFollowUp(): Boolean = outcome.substringBefore(',').substringBefore(':') in setOf("NOW", "AGED", "DELIVERED")
+    }
 
     private const val KEEP_MS = 14L * 24 * 3_600_000
     val version = mutableIntStateOf(0)
@@ -43,16 +54,20 @@ object History {
     const val OPENED = 1
     const val SWIPED = 2
 
-    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, "history.db", null, 2) {
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, "history.db", null, 3) {
         override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL("CREATE TABLE n (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER, pkg TEXT, app TEXT, title TEXT, body TEXT, rules TEXT, outcome TEXT)")
+            db.execSQL("CREATE TABLE n (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER, pkg TEXT, app TEXT, title TEXT, body TEXT, rules TEXT, outcome TEXT, raw TEXT, state TEXT)")
             db.execSQL("CREATE INDEX n_time ON n(time)")
             createUsage(db)
         }
 
-        /** Version 2 adds the usage table and keeps the history. */
+        /** Version 2 adds the usage table, version 3 what rule tests need. The history stays. */
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             if (oldVersion < 2) createUsage(db)
+            if (oldVersion < 3) {
+                db.execSQL("ALTER TABLE n ADD COLUMN raw TEXT")
+                db.execSQL("ALTER TABLE n ADD COLUMN state TEXT")
+            }
         }
 
         private fun createUsage(db: SQLiteDatabase) {
@@ -75,6 +90,7 @@ object History {
                     put("time", e.time); put("pkg", e.pkg); put("app", e.app)
                     put("title", e.title.take(300)); put("body", e.body.take(1000))
                     put("rules", e.rules.joinToString(",")); put("outcome", e.outcome)
+                    put("raw", e.raw.take(2000)); put("state", e.state)
                 })
                 if (added++ % 200 == 0) db.delete("n", "time < ?", arrayOf((System.currentTimeMillis() - KEEP_MS).toString()))
             }
@@ -88,7 +104,7 @@ object History {
     /** Entries from one time up to (not including) another, newest first. Call off the main thread. */
     fun between(ctx: Context, from: Long, to: Long, limit: Int = 3000): List<Entry> = runCatching {
         db(ctx).rawQuery(
-            "SELECT id, time, pkg, app, title, body, rules, outcome FROM n WHERE time >= ? AND time < ? ORDER BY time DESC LIMIT $limit",
+            "SELECT id, time, pkg, app, title, body, rules, outcome, raw, state FROM n WHERE time >= ? AND time < ? ORDER BY time DESC LIMIT $limit",
             arrayOf(from.toString(), to.toString()),
         ).use { c ->
             val out = ArrayList<Entry>(c.count)
@@ -97,12 +113,15 @@ object History {
                     id = c.getLong(0), time = c.getLong(1), pkg = c.getString(2).orEmpty(), app = c.getString(3).orEmpty(),
                     title = c.getString(4).orEmpty(), body = c.getString(5).orEmpty(),
                     rules = c.getString(6).orEmpty().split(',').filter { it.isNotEmpty() },
-                    outcome = c.getString(7).orEmpty(),
+                    outcome = c.getString(7).orEmpty(), raw = c.getString(8).orEmpty(), state = c.getString(9).orEmpty(),
                 )
             }
             out
         }
     }.getOrDefault(emptyList())
+
+    /** All 14 days, newest first, for searching and rule tests. Call off the main thread. */
+    fun everything(ctx: Context): List<Entry> = since(ctx, System.currentTimeMillis() - KEEP_MS, 10_000)
 
     /** Package names that ever showed up in the history (for the app picker). */
     fun packages(ctx: Context): List<String> = runCatching {

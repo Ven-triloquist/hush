@@ -27,13 +27,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,7 +61,9 @@ import dev.hush.History
 import dev.hush.R
 import dev.hush.Store
 import dev.hush.clock
+import dev.hush.norm
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -89,6 +94,9 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
     var open by remember { mutableStateOf<History.Entry?>(null) }
     /** Tapped an app in Summary: the list shows only that app's notifications. */
     var onlyApp by rememberSaveable { mutableStateOf<String?>(null) }
+    /** Searching looks through all 14 days instead of the chosen one. */
+    var query by rememberSaveable { mutableStateOf("") }
+    val searching = query.isNotBlank()
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
@@ -102,6 +110,7 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
         view = "summary"
         scope.launch { list.scrollToItem(0) }
     }
+    BackHandler(enabled = searching) { query = "" }
     // Back from one app's notifications goes to the Summary it came from.
     BackHandler(enabled = onlyApp != null) { backToSummary() }
 
@@ -110,11 +119,18 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
     @Suppress("UNUSED_VARIABLE") val tick = resumeTick()
     val todayStart = dayStart(0)
     // null until the first load is done, so the empty card doesn't flash before the list.
-    val loaded by produceState<List<History.Entry>?>(null, v, day, todayStart) {
+    val result by produceState<Pair<String, List<History.Entry>>?>(null, v, day, todayStart, query.trim()) {
+        val q = norm(query.trim())
+        if (q.isNotEmpty()) delay(250) // wait until the typing pauses
         val from = if (day == WEEK) dayStart(6) else dayStart(day)
         val to = if (day <= 0) Long.MAX_VALUE else dayStart(day - 1)
-        value = withContext(Dispatchers.IO) { History.between(ctx, from, to) }
+        value = q to withContext(Dispatchers.IO) {
+            if (q.isEmpty()) History.between(ctx, from, to)
+            else History.everything(ctx).filter { norm(it.app + "\n" + it.title + "\n" + it.body).contains(q) }
+        }
     }
+    // While a search runs, the old list isn't its result.
+    val loaded = result?.takeIf { it.first == norm(query.trim()) }?.second
     val entries = loaded.orEmpty()
     val all = Store.rules()
     val rules = remember(all) { all.associateBy { it.id } }
@@ -131,7 +147,27 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item {
+        item(key = "search") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                leadingIcon = { Icon(Icons.Default.Search, null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, stringResource(R.string.clear_search)) }
+                },
+                label = { Text(stringResource(R.string.history_search)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (searching) item {
+            Text(
+                if (loaded == null) "–" else stringResource(R.string.history_found, entries.size),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        } else item {
             GradientCard(Gradients.header) {
                 val ready = loaded != null
                 val caption = when (day) {
@@ -149,7 +185,7 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
                 Text(stringResource(R.string.hours_caption), color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall)
             }
         }
-        item {
+        if (!searching) item {
             DayPicker(day, todayStart) { day = it }
         }
         item {
@@ -202,6 +238,7 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
                             when {
                                 Store.historyMode == "off" -> R.string.history_off
                                 entries.isNotEmpty() -> R.string.history_none_handled
+                                searching -> R.string.history_none_found
                                 day != 0 -> R.string.history_none_day
                                 else -> R.string.history_empty_body
                             }
@@ -236,31 +273,7 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
             }
         } else {
             items(shown, key = { it.id }) { e ->
-                Row(
-                    Modifier
-                        .animateItem()
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .clickable { open = e }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppIcon(e.pkg, 36.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(e.app, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-                            Text(if (day == WEEK) dayAndClock(e.time) else clock(e.time), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (e.title.isNotBlank()) Text(e.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (e.body.isNotBlank()) Text(e.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (e.outcome.isNotEmpty()) {
-                            Gap(4.dp)
-                            Pill(Sentence.outcome(ctx, e.outcome), MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
+                EntryRow(e, withDay = day == WEEK || searching, Modifier.animateItem(), onClick = { open = e })
             }
         }
     }
@@ -284,12 +297,55 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (e.outcome.isNotEmpty()) Text(Sentence.outcome(ctx, e.outcome), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            // Each rule that looks at this app: did it run, and if not, what stopped it?
+            val mine = all.filter { it.apps.isEmpty() || e.pkg in it.apps }
+            if (mine.isNotEmpty() && !e.isFollowUp()) {
+                var why by remember(e) { mutableStateOf(false) }
+                TextButton(onClick = { why = !why }) { Text(stringResource(if (why) R.string.why_hide else R.string.why_show)) }
+                if (why) mine.forEach { r ->
+                    Column(Modifier.padding(horizontal = 12.dp)) {
+                        Text(Sentence.ruleName(ctx, r), style = MaterialTheme.typography.labelLarge)
+                        Text(Sentence.why(ctx, r, e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             Gap(4.dp)
             Button(onClick = { open = null; onMakeRule(e.pkg, e) }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.make_rule_like))
             }
             OutlinedButton(onClick = { open = null; onMakeRule(e.pkg, null) }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.make_rule_for, e.app))
+            }
+        }
+    }
+}
+
+/** One notification: app, time, title, text, and what Hush did with it (or a note instead). */
+@Composable
+fun EntryRow(e: History.Entry, withDay: Boolean, modifier: Modifier = Modifier, note: String? = null, onClick: (() -> Unit)? = null) {
+    val ctx = LocalContext.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(e.pkg, 36.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(e.app, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                Text(if (withDay) dayAndClock(e.time) else clock(e.time), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (e.title.isNotBlank()) Text(e.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (e.body.isNotBlank()) Text(e.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!note.isNullOrEmpty()) Text(note, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            else if (note == null && e.outcome.isNotEmpty()) {
+                Gap(4.dp)
+                Pill(Sentence.outcome(ctx, e.outcome), MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), MaterialTheme.colorScheme.primary)
             }
         }
     }
