@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.1
+- **Copy verification codes no longer blocks other rules**: it used to claim every notification, even ones without a code, so Dismiss, Batch, Secret and Sticky rules below it never ran on new notifications. Now it steps in only when there is a code.
+- **Contains**: a word you typed is kept when you tap **Done** without tapping **+** first. It used to be dropped, which could leave a rule on “anything”.
+- **Batch**: if an app removed a waiting notification itself (you read the chat on another device), the next message is batched again instead of coming straight through.
+- **Rule editor**: turning the phone or a switch to dark mode no longer throws away your changes.
+- **Privacy**: titles stay out of the log when History is off or a “Remove from history” rule matches, and such notifications also stay out of History when they come back from a batch or are handled later. **Clear history** clears the log too.
+- **During a call** Hush stays quiet, like Android does. A rule with its own alert still vibrates. Apps with a ringtone-type sound no longer sound twice while Hush controls sounds.
+- **Rules to clean up**: a rule you switch back on gets two fresh weeks before Hush suggests deleting it. Rules that matched but were beaten by a higher rule no longer count as used.
+- **History**: the day chips and today’s counts move along when Hush stays open past midnight.
+
 ## 0.6.0
 - **Run a rule on what’s already showing**: after you save a rule, Hush checks the notifications showing now. If any match, a message at the bottom says how many, with an **Apply** button. It never happens without that tap. The rule’s ⋮ menu has **Run on what’s showing** for later. This works for Dismiss, Batch, Snooze button, Secret and Sticky; sound actions can’t, because those notifications already made their sound.
 - **History, any day**: pick 7 days, Today, Yesterday or any of the 14 days History keeps. **Handled only** shows just what a rule muted, dismissed, batched or hid; the counts at the top follow the day you pick.

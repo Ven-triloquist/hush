@@ -69,6 +69,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,10 +97,23 @@ import dev.hush.Rule
 import dev.hush.Store
 import dev.hush.Suggest
 import dev.hush.norm
+import dev.hush.objects
 import dev.hush.worksWhenAged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.roundToInt
+
+// Unsaved choices survive a rotation or a switch to dark mode, stored the same way as rules.
+private val FilterSaver = Saver<Filter?, String>({ it?.toJson()?.toString() }, { Filter.from(JSONObject(it)) })
+private val EditedFilterSaver = Saver<Filter, String>({ it.toJson().toString() }, { Filter.from(JSONObject(it)) })
+private val ActionSaver = Saver<Action?, String>({ it?.toJson()?.toString() }, { Action.from(JSONObject(it)) })
+private val ConditionSaver = Saver<Condition?, String>({ it?.toJson()?.toString() }, { Condition.from(JSONObject(it)) })
+private val ConditionsSaver = Saver<List<Condition>, String>(
+    { l -> JSONArray(l.map { it.toJson() }).toString() },
+    { s -> JSONArray(s).objects().map { Condition.from(it) } },
+)
 
 /** Builds a rule as a sentence; each coloured part opens a sheet to change it. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -106,17 +121,17 @@ import kotlin.math.roundToInt
 fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, startAction: Action? = null, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val existing = remember(ruleId) { ruleId?.let { Store.rule(it) } }
-    var apps by remember { mutableStateOf(existing?.apps ?: listOfNotNull(pkg)) }
+    var apps by rememberSaveable { mutableStateOf(existing?.apps ?: listOfNotNull(pkg)) }
     // Made from a history notification: start with its title (the part that repeats); its text is offered as a suggestion.
     val suggestions = remember(from) {
         if (existing != null || from == null) emptyList()
         else listOf(from.title, from.body).map { it.trim() }.filter { it.isNotEmpty() && it.length <= 120 }.distinct()
     }
-    var filter by remember { mutableStateOf(existing?.filter ?: suggestions.firstOrNull()?.let { Filter(words = listOf(it)) }) }
-    var conditions by remember { mutableStateOf(existing?.conditions ?: emptyList()) }
-    var action by remember { mutableStateOf(existing?.action ?: startAction) }
-    var name by remember { mutableStateOf(existing?.name ?: "") }
-    var sheet by remember { mutableStateOf<String?>(null) }
+    var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(existing?.filter ?: suggestions.firstOrNull()?.let { Filter(words = listOf(it)) }) }
+    var conditions by rememberSaveable(stateSaver = ConditionsSaver) { mutableStateOf(existing?.conditions ?: emptyList()) }
+    var action by rememberSaveable(stateSaver = ActionSaver) { mutableStateOf(existing?.action ?: startAction) }
+    var name by rememberSaveable { mutableStateOf(existing?.name ?: "") }
+    var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     val cat = action?.type?.category ?: Category.SILENCE
     val aged = conditions.any { it.type == CondType.AGE }
     val canSave = action != null && (!aged || action?.type?.worksWhenAged() == true)
@@ -124,8 +139,9 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, sta
     val notifier = LocalNotifier.current
 
     // What the editor opened with, to tell whether closing would throw something away.
-    val start = remember { listOf(apps, filter, conditions, action, name) }
-    val edited = listOf(apps, filter, conditions, action, name) != start
+    fun snapshot() = listOf(apps, filter?.toJson(), conditions.map { it.toJson() }, action?.toJson(), name).toString()
+    val start = rememberSaveable { snapshot() }
+    val edited = snapshot() != start
     var askDiscard by remember { mutableStateOf(false) }
     fun close() { if (edited) askDiscard = true else onDone() }
     BackHandler { close() }
@@ -340,7 +356,7 @@ private fun AppsSheet(selected: List<String>, onDismiss: () -> Unit, onDone: (Li
 
 @Composable
 private fun FilterSheet(initial: Filter?, suggestions: List<String>, onDismiss: () -> Unit, onDone: (Filter?) -> Unit) {
-    var mode by remember {
+    var mode by rememberSaveable {
         mutableStateOf(
             when {
                 initial == null -> 0
@@ -349,8 +365,8 @@ private fun FilterSheet(initial: Filter?, suggestions: List<String>, onDismiss: 
             }
         )
     }
-    var phrase by remember { mutableStateOf(if (initial != null && initial.kind == FilterKind.PHRASE) initial else Filter()) }
-    var group by remember {
+    var phrase by rememberSaveable(stateSaver = EditedFilterSaver) { mutableStateOf(if (initial != null && initial.kind == FilterKind.PHRASE) initial else Filter()) }
+    var group by rememberSaveable(stateSaver = EditedFilterSaver) {
         mutableStateOf(if (initial != null && initial.kind == FilterKind.GROUP) initial else Filter(kind = FilterKind.GROUP, items = listOf(Filter())))
     }
     Sheet(onDismiss) {
@@ -388,16 +404,15 @@ private fun FilterSheet(initial: Filter?, suggestions: List<String>, onDismiss: 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PhraseEditor(f: Filter, onChange: (Filter) -> Unit) {
-    var input by remember { mutableStateOf("") }
+    // The typed word lives in the filter, so "Done" keeps it even without a tap on +.
     fun add() {
-        val w = input.trim()
-        if (w.isNotEmpty() && w !in f.words) onChange(f.copy(words = f.words + w))
-        input = ""
+        val w = f.typing.trim()
+        onChange(f.copy(words = if (w.isEmpty() || w in f.words) f.words else f.words + w, typing = ""))
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
-            value = input,
-            onValueChange = { input = it },
+            value = f.typing,
+            onValueChange = { onChange(f.copy(typing = it)) },
             modifier = Modifier.weight(1f),
             singleLine = true,
             placeholder = { Text(stringResource(R.string.filter_word_hint)) },
@@ -486,7 +501,7 @@ private fun GroupEditor(g: Filter, depth: Int, onChange: (Filter) -> Unit, onRem
 @Composable
 private fun ConditionSheet(initial: Condition?, allowAge: Boolean, onDismiss: () -> Unit, onRemove: (() -> Unit)?, onSave: (Condition) -> Unit) {
     val ctx = LocalContext.current
-    var c by remember { mutableStateOf(initial) }
+    var c by rememberSaveable(stateSaver = ConditionSaver) { mutableStateOf(initial) }
     Sheet(onDismiss) {
         val cur = c
         if (cur == null) {

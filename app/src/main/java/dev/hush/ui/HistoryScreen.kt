@@ -106,8 +106,11 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
     BackHandler(enabled = onlyApp != null) { backToSummary() }
 
     val v = History.version.intValue
+    // Looked up again when Hush comes back to the front, so an open page moves along after midnight.
+    @Suppress("UNUSED_VARIABLE") val tick = resumeTick()
+    val todayStart = dayStart(0)
     // null until the first load is done, so the empty card doesn't flash before the list.
-    val loaded by produceState<List<History.Entry>?>(null, v, day) {
+    val loaded by produceState<List<History.Entry>?>(null, v, day, todayStart) {
         val from = if (day == WEEK) dayStart(6) else dayStart(day)
         val to = if (day <= 0) Long.MAX_VALUE else dayStart(day - 1)
         value = withContext(Dispatchers.IO) { History.between(ctx, from, to) }
@@ -147,7 +150,7 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
             }
         }
         item {
-            DayPicker(day) { day = it }
+            DayPicker(day, todayStart) { day = it }
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -302,12 +305,12 @@ private fun dayAndClock(ms: Long): String =
 /** Chips for the days History still has: 7 days, Today, Yesterday, then one per earlier day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DayPicker(selected: Int, onPick: (Int) -> Unit) {
+private fun DayPicker(selected: Int, todayStart: Long, onPick: (Int) -> Unit) {
     val fmt = remember { SimpleDateFormat("EEE d", Locale.getDefault()) }
     val today = stringResource(R.string.range_today)
     val yesterday = stringResource(R.string.range_yesterday)
     val week = stringResource(R.string.range_week)
-    val days = remember(today, yesterday, week) {
+    val days = remember(today, yesterday, week, todayStart) {
         listOf(WEEK to week) + (0 until DAYS_KEPT).map { back ->
             back to when (back) {
                 0 -> today

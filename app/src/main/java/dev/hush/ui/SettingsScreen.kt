@@ -224,7 +224,7 @@ fun SettingsScreen(modifier: Modifier, onLog: () -> Unit) {
             onDismissRequest = { confirm = null },
             title = { Text(stringResource(R.string.hist_clear)) },
             text = { Text(stringResource(R.string.hist_clear_body)) },
-            confirmButton = { TextButton(onClick = { History.clear(ctx); confirm = null }) { Text(stringResource(R.string.clear)) } },
+            confirmButton = { TextButton(onClick = { History.clear(ctx); HushLog.clear(); confirm = null }) { Text(stringResource(R.string.clear)) } },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel)) } },
         )
         "rules" -> AlertDialog(

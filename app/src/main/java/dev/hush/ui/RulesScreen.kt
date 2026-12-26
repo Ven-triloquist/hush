@@ -84,8 +84,9 @@ import dev.hush.appliesNow
 fun rememberToday(): List<History.Entry>? {
     val ctx = LocalContext.current
     val v = History.version.intValue
-    val list by produceState<List<History.Entry>?>(null, v) {
-        value = withContext(Dispatchers.IO) { History.since(ctx, Engine.startOfDay(System.currentTimeMillis())) }
+    val from = Engine.startOfDay(System.currentTimeMillis())
+    val list by produceState<List<History.Entry>?>(null, v, from) {
+        value = withContext(Dispatchers.IO) { History.since(ctx, from) }
     }
     return list
 }

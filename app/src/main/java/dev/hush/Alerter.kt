@@ -69,10 +69,11 @@ object Alerter {
         s.split(',').mapNotNull { it.trim().toLongOrNull() }.takeIf { it.size >= 2 && it.any { v -> v > 0 } }?.toLongArray()
 
     /**
-     * Plays a profile the way Android would: nothing on silent, only vibration on vibrate.
+     * Plays a profile the way Android would: nothing on silent or in a call, only vibration on
+     * vibrate. buzzInCall: vibrate during a call too (for a rule's own alert).
      * Returns what happened, for the log.
      */
-    fun play(ctx: Context, p: Profile, checkDnd: Boolean = false, force: Boolean = false): String {
+    fun play(ctx: Context, p: Profile, checkDnd: Boolean = false, force: Boolean = false, buzzInCall: Boolean = false): String {
         if (checkDnd) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             if (nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return "dnd"
@@ -80,11 +81,13 @@ object Alerter {
         val am = ctx.getSystemService(AudioManager::class.java)
         val mode = am.ringerMode
         if (mode == AudioManager.RINGER_MODE_SILENT) return "silent"
+        val inCall = am.mode != AudioManager.MODE_NORMAL
+        if (inCall && !buzzInCall) return "in a call"
         val now = SystemClock.elapsedRealtime()
         if (!force && now - lastPlay < 1500) return "skipped (just played)"
         lastPlay = now
         var done = ""
-        if (mode == AudioManager.RINGER_MODE_NORMAL && p.sound != null && playSound(ctx, p)) done = "sound"
+        if (mode == AudioManager.RINGER_MODE_NORMAL && !inCall && p.sound != null && playSound(ctx, p)) done = "sound"
         val vib = p.pattern
             ?: if (p.vibrateFallback && mode == AudioManager.RINGER_MODE_VIBRATE && p.sound != null) DEFAULT_VIB else null
         if (vib != null && vibrate(ctx, vib)) done = if (done.isEmpty()) "vibration" else "$done + vibration"

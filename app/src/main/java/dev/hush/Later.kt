@@ -30,10 +30,11 @@ object Batches {
     fun release(ctx: Context, key: String, now: Long): Boolean {
         val raw = prefs(ctx).getString(key, null) ?: return false
         val due = runCatching { JSONObject(raw).optLong("due") }.getOrDefault(0L)
-        if (now < due - 120_000) return false
+        val back = Engine.isComeback(now, due)
+        if (!back && now < due) return false
         prefs(ctx).edit().remove(key).apply()
         version.intValue++
-        return true
+        return back
     }
 
     fun has(ctx: Context, key: String): Boolean = prefs(ctx).contains(key)

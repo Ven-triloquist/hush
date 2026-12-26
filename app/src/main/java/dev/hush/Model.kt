@@ -35,6 +35,8 @@ data class Filter(
     val items: List<Filter> = emptyList(),
     /** Turns the filter around: "doesn't contain". */
     val not: Boolean = false,
+    /** Only while editing: a word that's typed but not added yet. */
+    val typing: String = "",
 ) {
     fun matches(haystack: String): Boolean {
         val hit = when (kind) {
@@ -51,8 +53,8 @@ data class Filter(
     /** Drops empty phrases and groups; null when nothing is left. */
     fun cleaned(): Filter? = when (kind) {
         FilterKind.PHRASE -> {
-            val w = words.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-            if (w.isEmpty()) null else copy(words = w, items = emptyList())
+            val w = (words + typing).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            if (w.isEmpty()) null else copy(words = w, items = emptyList(), typing = "")
         }
         FilterKind.GROUP -> {
             val i = items.mapNotNull { it.cleaned() }
@@ -66,6 +68,7 @@ data class Filter(
         .put("all", all)
         .put("items", JSONArray(items.map { it.toJson() }))
         .put("not", not)
+        .put("typing", typing)
 
     companion object {
         fun from(o: JSONObject): Filter = Filter(
@@ -74,6 +77,7 @@ data class Filter(
             all = o.optBoolean("all", true),
             items = o.optJSONArray("items")?.objects()?.map { from(it) } ?: emptyList(),
             not = o.optBoolean("not", false),
+            typing = o.optString("typing"),
         )
     }
 }

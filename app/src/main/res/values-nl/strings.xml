@@ -348,7 +348,7 @@
     <string name="suggest_help">Toont een kaart op de pagina Regels voor apps die veel sturen en die je meestal wegveegt zonder te openen. Nooit als melding. Hush telt alleen welke app, wanneer, en of je hem opende of wegveegde, 14 dagen lang. Ook stelt Hush voor om regels te verwijderen die twee weken niets deden, of waarvan de app weg is. Uitzetten wist die tellingen.</string>
     <string name="suggest_reset">Weggeklikte suggesties weer tonen (%1$d)</string>
     <string name="suggest_reset_done">Weggeklikte suggesties kunnen weer verschijnen</string>
-    <string name="hist_clear_body">Alle bewaarde meldingen worden uit Hush verwijderd. Je regels blijven.</string>
+    <string name="hist_clear_body">Alle bewaarde meldingen worden uit Hush verwijderd, en het logboek ook. Je regels blijven.</string>
     <string name="set_backup">Back-up</string>
     <string name="backup_help">Bewaar je regels in een bestand, of voeg regels toe uit een bestand.</string>
     <string name="backup_export">Regels exporteren</string>

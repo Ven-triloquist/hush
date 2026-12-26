@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,6 +36,12 @@ import dev.hush.Action
 import dev.hush.History
 import dev.hush.R
 import dev.hush.Updater
+
+/** What the editor needs of the notification a rule starts from, kept through a rotation. */
+private val DraftSaver = Saver<History.Entry?, ArrayList<String>>(
+    { e -> e?.let { arrayListOf(it.pkg, it.app, it.title, it.body) } },
+    { History.Entry(time = 0, pkg = it[0], app = it[1], title = it[2], body = it[3], rules = emptyList(), outcome = "") },
+)
 
 /**
  * Three tabs (Rules, History, Settings) and screens on top of them:
@@ -47,7 +54,7 @@ fun App() {
     /** Keeps each tab's choices and scroll position while another tab or screen is showing. */
     val tabs = rememberSaveableStateHolder()
     /** The history notification a new rule starts from (app, title and text as suggestions). */
-    var draft by remember { mutableStateOf<History.Entry?>(null) }
+    var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf<History.Entry?>(null) }
     /** The action a new rule starts with (from a suggestion's "Edit first"). */
     var draftAction by remember { mutableStateOf<Action?>(null) }
 

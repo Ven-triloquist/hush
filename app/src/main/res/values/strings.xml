@@ -350,7 +350,7 @@
     <string name="suggest_help">Shows a card on the Rules page for apps that send a lot and that you mostly swipe away without opening. Never as a notification. Hush counts only which app, when, and whether you opened or swiped it, for 14 days. It also suggests deleting rules that haven’t done anything for two weeks, or whose app is gone. Switching this off deletes those counts.</string>
     <string name="suggest_reset">Show dismissed suggestions again (%1$d)</string>
     <string name="suggest_reset_done">Dismissed suggestions can show again</string>
-    <string name="hist_clear_body">All saved notifications will be deleted from Hush. Your rules stay.</string>
+    <string name="hist_clear_body">All saved notifications will be deleted from Hush, and the log too. Your rules stay.</string>
     <string name="set_backup">Backup</string>
     <string name="backup_help">Save your rules to a file, or add rules from a file.</string>
     <string name="backup_export">Export rules</string>

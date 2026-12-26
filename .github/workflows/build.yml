@@ -35,10 +35,10 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/hush.p12"
           echo "HUSH_KEYSTORE=$RUNNER_TEMP/hush.p12" >> "$GITHUB_ENV"
 
-      - name: Build release APK
+      - name: Test and build release APK
         env:
           HUSH_KEYSTORE_PASSWORD: ${{ secrets.HUSH_KEYSTORE_PASSWORD }}
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle testReleaseUnitTest assembleRelease --no-daemon --stacktrace
 
       - name: Read version
         run: |

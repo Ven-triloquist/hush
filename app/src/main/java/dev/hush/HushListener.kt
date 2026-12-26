@@ -291,12 +291,12 @@ class HushListener : NotificationListenerService() {
                 "REMIND"
             }
             ActionType.CUSTOM_ALERT -> {
-                Alerter.play(this, Alerter.custom(a, base), checkDnd = true, force = true)
+                Alerter.play(this, Alerter.custom(a, base), checkDnd = true, force = true, buzzInCall = true)
                 "CUSTOM"
             }
             else -> ""
         }
-        HushLog.add("${info.app} «${info.title.take(40)}» showing ${r.ageMinutes()} min → ${r.name.ifBlank { a.type.name }} [$result]")
+        HushLog.add("${logName(info, force = true)} showing ${r.ageMinutes()} min → ${r.name.ifBlank { a.type.name }} [$result]")
         record(info.copy(time = env.now), listOf(r.id), "AGED:${r.ageMinutes()},$result", force = true)
         return gone
     }
@@ -353,7 +353,7 @@ class HushListener : NotificationListenerService() {
         if (Batches.release(this, sbn.key, now)) {
             val played = if (would) Alerter.play(this, base) else "-"
             decisions[sbn.key] = Decision(info.hash, false, base)
-            HushLog.add("${info.app} «${info.title.take(40)}» back from batch, sound: $played")
+            HushLog.add("${logName(info, force = false)} back from batch, sound: $played")
             record(info, emptyList(), "DELIVERED", force = false)
             return
         }
@@ -363,8 +363,6 @@ class HushListener : NotificationListenerService() {
 
         val env = Engine.env(this, currentInterruptionFilter)
         val rules = if (info.importance >= Store.minImportance) Store.rules().filter { Engine.matches(it, info, env) } else emptyList()
-        // For "rules to clean up": these rules still do something.
-        Suggest.used(this, rules.map { it.id })
 
         var muted = false
         var silent = false
@@ -402,6 +400,8 @@ class HushListener : NotificationListenerService() {
                     profile = Alerter.custom(a, base); customSet = true; used += r; outcome += "CUSTOM"
                 }
                 ActionType.SPEAK, ActionType.REMIND, ActionType.REMOVE_HISTORY -> { extras += r; used += r }
+                // Without a code there's nothing to do, so the rules below still get their turn.
+                ActionType.COPY_CODE -> if (replace == null && Engine.findCode(info.raw) != null) replace = r
                 else -> if (a.type.ready && replace == null) replace = r
             }
         }
@@ -434,7 +434,7 @@ class HushListener : NotificationListenerService() {
                         if (info.clearable) cancelNotification(sbn.key)
                         Own.codeCopied(this, code, info.app)
                         outcome += "CODE"
-                    } else outcome += "NOCODE"
+                    }
                 }
                 a.type == ActionType.SECRET || a.type == ActionType.STICKY || a.type == ActionType.SNOOZE_BUTTON -> {
                     if (info.clearable) {
@@ -448,7 +448,6 @@ class HushListener : NotificationListenerService() {
         }
 
         // Extras that work alongside everything else.
-        var keepOutOfHistory = false
         for (r in extras) {
             val a = r.action
             when (a.type) {
@@ -459,35 +458,48 @@ class HushListener : NotificationListenerService() {
                     Reminders.start(this, watch, a.minutes, a.repeats, profile)
                     outcome += "REMIND"
                 }
-                ActionType.REMOVE_HISTORY -> keepOutOfHistory = true
                 else -> {}
             }
         }
+
+        // For "rules to clean up": these rules still do something.
+        Suggest.used(this, used.map { it.id })
 
         // The sound: only when Hush has taken over sounds; otherwise Android already played it.
         val played = when {
             !would -> "-"
             muted || silent -> "muted"
-            else -> Alerter.play(this, profile)
+            else -> Alerter.play(this, profile, buzzInCall = customSet)
         }
         if ((muted || silent) && info.group.isNotEmpty()) mutedGroups[info.pkg + "|" + info.group] = now
         decisions[sbn.key] = Decision(info.hash, muted || silent, profile)
 
         HushLog.add(
-            "${info.app} «${info.title.take(40)}»" +
+            logName(info, force = used.isNotEmpty()) +
                 (if (used.isEmpty()) " no rule" else " → " + used.joinToString { it.name.ifBlank { it.action.type.name } }) +
                 (if (outcome.isEmpty()) "" else " [" + outcome.joinToString(",") + "]") +
                 " sound: " + (if (soundActive) played else "Android")
         )
-        if (!keepOutOfHistory) record(info, used.map { it.id }, outcome.joinToString(","), force = used.isNotEmpty())
+        record(info, used.map { it.id }, outcome.joinToString(","), force = used.isNotEmpty())
     }
 
     private fun record(info: NotifInfo, ruleIds: List<String>, outcome: String, force: Boolean) {
-        val mode = Store.historyMode
-        if (mode == "off") return
-        if (mode == "matched" && !force) return
+        if (!keeps(info, force)) return
         History.add(this, History.Entry(time = info.time, pkg = info.pkg, app = info.app, title = info.title, body = info.text, rules = ruleIds, outcome = outcome))
     }
+
+    /** May Hush save this one? Not when the History setting or a "Remove from history" rule says no. */
+    private fun keeps(info: NotifInfo, force: Boolean): Boolean {
+        val mode = Store.historyMode
+        if (mode == "off" || (mode == "matched" && !force)) return false
+        if (info.importance < Store.minImportance) return true
+        val env = Engine.env(this, currentInterruptionFilter)
+        return Store.rules().none { it.action.type == ActionType.REMOVE_HISTORY && Engine.matches(it, info, env) }
+    }
+
+    /** The app for the log, with the title only when History may keep it too. */
+    private fun logName(info: NotifInfo, force: Boolean): String =
+        if (keeps(info, force)) "${info.app} «${info.title.take(40)}»" else info.app
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
         active.remove(sbn.key)

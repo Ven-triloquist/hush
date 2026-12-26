@@ -136,12 +136,14 @@ object Suggest {
                 continue
             }
             var seen = u.getLong("s:${r.id}", 0)
-            if (seen == 0L) {
+            // Switched off or paused: the two weeks start when it's on again.
+            val on = r.activeAt(now)
+            if (seen == 0L || !on) {
                 seen = now
                 e.putLong("s:${r.id}", now)
                 wrote = true
             }
-            if (!r.enabled || r.pausedUntil > now) continue
+            if (!on) continue
             val last = maxOf(seen, u.getLong("u:${r.id}", 0))
             val idle = ((now - last) / DAY).toInt()
             if (idle >= UNUSED_DAYS) out += Cleanup(r, gone = false, days = idle)

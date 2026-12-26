@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Bundle
 import android.os.PowerManager
@@ -123,6 +124,8 @@ object Engine {
             if (!summary && n.groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY) return false
         }
         val ch = r.channel ?: return false
+        // Android keeps playing ringtone-type sounds itself, even while Hush controls the rest.
+        if (ch.audioAttributes?.usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE) return false
         return ch.sound != null || ch.shouldVibrate()
     }
 
@@ -142,6 +145,12 @@ object Engine {
     }
 
     // ---- batches ----
+
+    /**
+     * Is a notification that arrives now the one that was batched until [due]? Android brings it back
+     * at that moment. Much later it's a new one: the app had removed the batched one meanwhile.
+     */
+    fun isComeback(now: Long, due: Long): Boolean = now in (due - 120_000)..(due + 15 * 60_000)
 
     /** Next delivery time after now, from a list of times of day (minutes after midnight). */
     fun nextBatch(now: Long, times: List<Int>): Long {
