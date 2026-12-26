@@ -21,6 +21,7 @@ import dev.hush.History
 import dev.hush.R
 import dev.hush.Rule
 import dev.hush.Store
+import dev.hush.appliesNow
 import java.text.DateFormatSymbols
 import java.util.Calendar
 import java.util.Locale
@@ -250,14 +251,19 @@ object Sentence {
 
     /** What this rule did with a notification from History, or why it did nothing. */
     fun why(ctx: Context, r: Rule, e: History.Entry): String {
-        val misses = Engine.misses(r, e, Store.minImportance)
-        return when {
-            r.id in e.rules -> ctx.getString(R.string.why_ran)
-            misses.isNotEmpty() -> misses.joinToString("\n") { miss(ctx, r, it) }
+        if (r.id in e.rules) {
+            // It wanted to take the notification away, but Android doesn't allow that for this one.
+            val fixed = "FIXED" in e.outcome.split(',') && (r.action.type.appliesNow() || (r.action.type == ActionType.COOLDOWN && r.action.dismiss))
+            return ctx.getString(if (fixed) R.string.o_fixed else R.string.why_ran)
+        }
+        val (stopped, unknown) = Engine.misses(r, e, Store.minImportance).partition { it.known }
+        val answer = when {
+            stopped.isNotEmpty() -> stopped.joinToString("\n") { miss(ctx, r, it) }
             !r.activeAt(System.currentTimeMillis()) -> ctx.getString(R.string.why_off)
             r.isAged() -> ctx.getString(R.string.why_aged, duration(ctx, r.ageMinutes()))
             else -> ctx.getString(R.string.why_fits)
         }
+        return (listOf(answer) + unknown.map { miss(ctx, r, it) }).joinToString("\n")
     }
 
     /** History outcome codes ("MUTE,SPEAK") in plain words. */

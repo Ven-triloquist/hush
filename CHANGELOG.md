@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.1
+- **Promotions rule**: open a new rule and tap **Start with promotions** (it’s also in the ideas when you have no rules yet). It looks for words that offers usually contain, in English and Dutch, and holds those notifications until 18:00. You can change the words, apps and action before you save, and **Test on History** shows what it would have caught.
+- **Updating Hush no longer loses its copies**: Android removes Sticky, Secret, snooze-button and snoozed copies whenever Hush is updated. Hush now puts them back about a minute later, like after a restart.
+- **Snooze**: a new message in a chat you snoozed shows up right away instead of staying hidden until the snooze ends.
+- **After a restart**: held notifications that came due while the phone was off now come back with a sound, and media players and progress bars are no longer copied.
+- **Privacy**: switching History off right away deletes the texts kept for after a restart. A “Remove from history” rule also covers those texts, and notifications that are handled again later. Old history is deleted after 14 days even when nothing new is saved.
+- **What did my rules do?** no longer says a rule ran when it only wanted to, and “showing for” rules no longer get a wrong reason.
+- **Search in History** finds words in any order, and the number found matches the list.
+- **Rule editor**: “contains anything” stays chosen when the phone switches to dark mode.
+- A set batch or snooze time stays right on the day the clock changes.
+
 ## 0.7.0
 - **Test a rule on History**: the rule editor has a **Test on History** button. It shows which notifications of the last 14 days the rule would have caught, and for the others why not. Nothing happens to them.
 - **What did my rules do?**: tap a notification in History to see, for each rule that looks at that app, whether it ran and what stopped it if it didn’t. Notifications from before this version don’t have everything needed (whether the screen was on, for example); Hush says so where that matters.

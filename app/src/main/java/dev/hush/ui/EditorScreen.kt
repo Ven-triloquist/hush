@@ -92,6 +92,7 @@ import dev.hush.Condition
 import dev.hush.Filter
 import dev.hush.FilterKind
 import dev.hush.History
+import dev.hush.PROMO_WORDS
 import dev.hush.R
 import dev.hush.Rule
 import dev.hush.Store
@@ -106,7 +107,8 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 // Unsaved choices survive a rotation or a switch to dark mode, stored the same way as rules.
-private val FilterSaver = Saver<Filter?, String>({ it?.toJson()?.toString() }, { Filter.from(JSONObject(it)) })
+// "" stands for no filter: when a saver returns null, Compose starts over with the first value.
+private val FilterSaver = Saver<Filter?, String>({ it?.toJson()?.toString() ?: "" }, { if (it.isEmpty()) null else Filter.from(JSONObject(it)) })
 private val EditedFilterSaver = Saver<Filter, String>({ it.toJson().toString() }, { Filter.from(JSONObject(it)) })
 private val ActionSaver = Saver<Action?, String>({ it?.toJson()?.toString() }, { Action.from(JSONObject(it)) })
 private val ConditionSaver = Saver<Condition?, String>({ it?.toJson()?.toString() }, { Condition.from(JSONObject(it)) })
@@ -215,7 +217,18 @@ fun EditorScreen(ruleId: String?, pkg: String?, from: History.Entry? = null, sta
                 }
             } else {
                 Note(stringResource(R.string.editor_pick_action))
+                // A new rule without words yet can start from the ready-made list; chosen apps and conditions stay.
+                if (existing == null && filter == null) OutlinedButton(
+                    onClick = {
+                        val r = promotionsRule(ctx)
+                        filter = r.filter
+                        action = r.action
+                        if (name.isBlank()) name = r.name
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.promo_start)) }
             }
+            if (filter?.words == PROMO_WORDS) Note(stringResource(R.string.promo_note))
 
             OutlinedButton(onClick = { sheet = "test" }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.test_button)) }
             OutlinedTextField(

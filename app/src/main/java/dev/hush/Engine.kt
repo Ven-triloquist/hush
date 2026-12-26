@@ -125,9 +125,10 @@ object Engine {
         if (rule.action.type == ActionType.COPY_CODE && findCode(text) == null) out += Miss(Part.CODE)
         val env = e.env()
         for (c in rule.conditions) when {
+            // "Showing for" rules check these when the time has come, not when the notification arrived.
+            rule.isAged() -> if (c.type != CondType.AGE) out += Miss(Part.CONDITION, c, known = false)
             // The time is always known; the rest of the phone's state only since 0.7.0.
             c.type == CondType.TIME -> if (!c.holds(env ?: Env(e.time, false, false, false, 2))) out += Miss(Part.CONDITION, c)
-            c.type == CondType.AGE -> {}
             env == null -> out += Miss(Part.CONDITION, c, known = false)
             !c.holds(env) -> out += Miss(Part.CONDITION, c)
         }
@@ -184,7 +185,7 @@ object Engine {
         val day = startOfDay(now)
         for (d in 0..1) {
             for (t in sorted) {
-                val at = dayPlus(day, d) + t * 60_000L
+                val at = timeOn(day, d, t)
                 if (at > now + 30_000) return at
             }
         }
@@ -204,9 +205,11 @@ object Engine {
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
-    private fun dayPlus(dayStart: Long, days: Int): Long = Calendar.getInstance().apply {
+    /** A time of day some days later; by the clock, so also right on days the clock changes. */
+    private fun timeOn(dayStart: Long, days: Int, minutes: Int): Long = Calendar.getInstance().apply {
         timeInMillis = dayStart
         add(Calendar.DAY_OF_YEAR, days)
+        set(Calendar.HOUR_OF_DAY, minutes / 60); set(Calendar.MINUTE, minutes % 60)
     }.timeInMillis
 }
 

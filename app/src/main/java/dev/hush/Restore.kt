@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.provider.Settings
@@ -14,8 +15,8 @@ import org.json.JSONObject
 
 /**
  * Android forgets every notification when the phone restarts, also the ones waiting in a batch or
- * snoozed. Hush keeps a list of what is showing (app, title, text) and puts back copies after a
- * restart, unless the app sends the notification again itself. A copy can only open the app: the
+ * snoozed, and removes Hush's own copies every time Hush is updated. Hush keeps a list of what is showing (app, title, text) and puts back copies after a
+ * restart or update, unless the app sends the notification again itself. A copy can only open the app: the
  * original's own link and buttons don't survive a restart.
  */
 object Restore {
@@ -30,17 +31,21 @@ object Restore {
     const val MAX = 40
     private const val SHOWING = "showing"
     private const val WAITING = "waiting"
-    private const val BOOT = "boot"
+    private const val MARK = "mark"
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("restore", Context.MODE_PRIVATE)
-    private fun boot(ctx: Context) = Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
-    /** Is the saved list from before the last restart? */
-    fun isFromBefore(ctx: Context): Boolean = prefs(ctx).getInt(BOOT, -1).let { it != -1 && it != boot(ctx) }
+    /** Changes with every restart of the phone and every update of Hush. */
+    private fun mark(ctx: Context): String =
+        Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, 0).toString() + "/" +
+            ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.PackageInfoFlags.of(0)).lastUpdateTime
+
+    /** Is the saved list from before the last restart or update? (0.7.0 saved a list without this mark.) */
+    fun isFromBefore(ctx: Context): Boolean = prefs(ctx).contains(SHOWING) && prefs(ctx).getString(MARK, null) != mark(ctx)
 
     /** now: write at once (the phone is shutting down). */
     fun save(ctx: Context, list: List<Entry>, now: Boolean) {
-        val e = prefs(ctx).edit().putInt(BOOT, boot(ctx)).putString(SHOWING, json(list))
+        val e = prefs(ctx).edit().putString(MARK, mark(ctx)).putString(SHOWING, json(list))
         if (now) e.commit() else e.apply()
     }
 

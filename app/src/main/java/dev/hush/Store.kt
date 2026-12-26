@@ -12,6 +12,7 @@ object Store {
     private const val KEY_SOUND = "sound"
     private const val KEY_RESTORE = "restore"
     private lateinit var prefs: SharedPreferences
+    private lateinit var app: Context
 
     /** Bumped on every change, so Compose screens that read settings or rules redraw. */
     val version = mutableIntStateOf(0)
@@ -26,13 +27,14 @@ object Store {
             KEY_RULES -> HushListener.instance?.onRulesChanged()
             KEY_SOUND -> HushListener.instance?.applyHints()
             // History off: the texts kept for after a restart go too.
-            KEY_RESTORE, "history" -> HushListener.instance?.saveShowing()
+            KEY_RESTORE, "history" -> if (restoreWanted()) HushListener.instance?.saveShowing() else Restore.clear(app)
         }
     }
 
     fun init(ctx: Context) {
         if (::prefs.isInitialized) return
-        prefs = ctx.applicationContext.getSharedPreferences("hush", Context.MODE_PRIVATE)
+        app = ctx.applicationContext
+        prefs = app.getSharedPreferences("hush", Context.MODE_PRIVATE)
         prefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
@@ -66,6 +68,9 @@ object Store {
     var restore: Boolean
         get() { version.intValue; return prefs.getBoolean(KEY_RESTORE, true) }
         set(v) = prefs.edit().putBoolean(KEY_RESTORE, v).apply()
+
+    /** Restoring needs saved texts, so not while History is off. */
+    fun restoreWanted(): Boolean = restore && historyMode != "off"
 
     fun soundControlWanted(): Boolean = when (soundControl) {
         "always" -> true

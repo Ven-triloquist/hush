@@ -63,6 +63,7 @@ import dev.hush.Engine
 import dev.hush.Filter
 import dev.hush.History
 import dev.hush.HushListener
+import dev.hush.PROMO_WORDS
 import dev.hush.R
 import dev.hush.Rule
 import dev.hush.Suggest
@@ -269,7 +270,14 @@ fun AccessCard() {
     }
 }
 
-/** No rules yet: a short explanation and four rules to add with one tap. */
+/** Holds offers until 18:00. Held, not dismissed: a word list guesses, so it's sometimes wrong. */
+fun promotionsRule(ctx: Context) = Rule(
+    name = ctx.getString(R.string.idea_promo),
+    filter = Filter(words = PROMO_WORDS),
+    action = Action(ActionType.BATCH, times = listOf(18 * 60)),
+)
+
+/** No rules yet: a short explanation and some rules to add with one tap. */
 @Composable
 private fun EmptyRules(onNew: () -> Unit) {
     val ctx = LocalContext.current
@@ -287,6 +295,7 @@ private fun EmptyRules(onNew: () -> Unit) {
             conditions = listOf(dev.hush.Condition(dev.hush.CondType.AGE, age = 1440)),
             action = Action(ActionType.DISMISS),
         ),
+        promotionsRule(ctx),
     )
     PlainCard {
         Text(stringResource(R.string.empty_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

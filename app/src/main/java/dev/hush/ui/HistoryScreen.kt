@@ -126,7 +126,10 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
         val to = if (day <= 0) Long.MAX_VALUE else dayStart(day - 1)
         value = q to withContext(Dispatchers.IO) {
             if (q.isEmpty()) History.between(ctx, from, to)
-            else History.everything(ctx).filter { norm(it.app + "\n" + it.title + "\n" + it.body).contains(q) }
+            else {
+                val words = q.split(' ').filter { it.isNotEmpty() }
+                History.everything(ctx).filter { e -> norm(e.app + "\n" + e.title + "\n" + e.body).let { text -> words.all { it in text } } }
+            }
         }
     }
     // While a search runs, the old list isn't its result.
@@ -162,7 +165,7 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
         }
         if (searching) item {
             Text(
-                if (loaded == null) "–" else stringResource(R.string.history_found, entries.size),
+                if (loaded == null) "–" else stringResource(R.string.history_found, listed.size),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -229,7 +232,7 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
         }
         if (loaded == null) {
             items(4, key = { "skeleton:$it" }) { SkeletonRow() }
-        } else if (entries.isEmpty() || base.isEmpty()) {
+        } else if (listed.isEmpty()) {
             item {
                 PlainCard {
                     Text(stringResource(R.string.history_empty_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -237,9 +240,9 @@ fun HistoryScreen(modifier: Modifier, onMakeRule: (pkg: String, from: History.En
                         stringResource(
                             when {
                                 Store.historyMode == "off" -> R.string.history_off
-                                entries.isNotEmpty() -> R.string.history_none_handled
+                                onlyHandled && entries.any { onlyApp == null || it.pkg == onlyApp } -> R.string.history_none_handled
                                 searching -> R.string.history_none_found
-                                day != 0 -> R.string.history_none_day
+                                day != 0 || entries.isNotEmpty() -> R.string.history_none_day
                                 else -> R.string.history_empty_body
                             }
                         ),

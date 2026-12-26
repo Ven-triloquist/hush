@@ -14,14 +14,14 @@ import org.json.JSONObject
  * waiting, so the comeback isn't batched again and the app can show how many are waiting.
  */
 object Batches {
-    data class Entry(val key: String, val pkg: String, val app: String, val title: String, val due: Long)
+    data class Entry(val key: String, val pkg: String, val app: String, val due: Long)
 
     val version = mutableIntStateOf(0)
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("batches", Context.MODE_PRIVATE)
 
     fun add(ctx: Context, e: Entry) {
-        val o = JSONObject().put("pkg", e.pkg).put("app", e.app).put("title", e.title).put("due", e.due)
+        val o = JSONObject().put("pkg", e.pkg).put("app", e.app).put("due", e.due)
         prefs(ctx).edit().putString(e.key, o.toString()).apply()
         version.intValue++
     }
@@ -35,6 +35,14 @@ object Batches {
         prefs(ctx).edit().remove(key).apply()
         version.intValue++
         return back
+    }
+
+    /** Delivered as copies after a restart: the next message is a new one, not the comeback. */
+    fun forget(ctx: Context, ids: Set<Int>) {
+        val ed = prefs(ctx).edit()
+        prefs(ctx).all.keys.filter { Own.idFor(it) in ids }.forEach { ed.remove(it) }
+        ed.apply()
+        version.intValue++
     }
 
     /** When this batched notification comes back; 0 if unknown. */
@@ -53,7 +61,7 @@ object Batches {
             val o = runCatching { JSONObject(v as String) }.getOrNull() ?: continue
             val due = o.optLong("due")
             if (due < now - 6 * 3_600_000L) stale += k
-            else if (due > now) out += Entry(k, o.optString("pkg"), o.optString("app"), o.optString("title"), due)
+            else if (due > now) out += Entry(k, o.optString("pkg"), o.optString("app"), due)
         }
         if (stale.isNotEmpty()) {
             val ed = p.edit()

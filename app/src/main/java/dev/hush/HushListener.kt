@@ -80,12 +80,13 @@ class HushListener : NotificationListenerService() {
         runCatching { registerReceiver(unlock, IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SHUTDOWN) }, Context.RECEIVER_EXPORTED) }
         HushLog.add("Connected to notifications (${active.size} showing)")
         checkAged()
-        if (Store.restore && Restore.isFromBefore(this)) {
+        History.prune(this)
+        if (Store.restoreWanted() && Restore.isFromBefore(this)) {
             // Apps often send their notifications again after a restart; give them a minute first.
             restoring = true
             handler.postDelayed(restoreCheck, 60_000)
         } else {
-            if (!Store.restore) Restore.clear(this)
+            if (!Store.restoreWanted()) Restore.clear(this)
             deliverRestored()
             queueSave()
         }
@@ -129,6 +130,11 @@ class HushListener : NotificationListenerService() {
         applyHints()
         handler.removeCallbacks(agedCheck)
         handler.postDelayed(agedCheck, 1_000)
+        // A new "Remove from history" rule also covers texts kept for after a restart.
+        val waiting = Restore.waiting(this)
+        val allowed = waiting.filter { !isPrivate(it.pkg, norm(it.title + "\n" + it.text)) }
+        if (allowed.size < waiting.size) Restore.setWaiting(this, allowed)
+        queueSave()
     }
 
     /** Is this notification (or own copy, "own:<id>") still showing? */
@@ -155,7 +161,7 @@ class HushListener : NotificationListenerService() {
 
     /** Saves what is showing at most every 10 seconds. */
     private fun queueSave() {
-        if (saveQueued || !Store.restore) return
+        if (saveQueued || !Store.restoreWanted()) return
         saveQueued = true
         handler.postDelayed(saveCheck, 10_000)
     }
@@ -163,7 +169,7 @@ class HushListener : NotificationListenerService() {
     /** Keeps the list of notifications to put back after a restart (or forgets it, when that's off). */
     fun saveShowing(now: Boolean = false) {
         saveQueued = false
-        if (!Store.restore) return Restore.clear(this)
+        if (!Store.restoreWanted()) return Restore.clear(this)
         if (restoring || shuttingDown) return
         val showing = runCatching { activeNotifications }.getOrNull() ?: return
         val snoozed = runCatching { snoozedNotifications }.getOrNull().orEmpty()
@@ -173,46 +179,72 @@ class HushListener : NotificationListenerService() {
 
     private fun toRestore(sbn: StatusBarNotification, snoozed: Boolean): Restore.Entry? {
         val n = sbn.notification
-        if (Store.historyMode == "off" || n.flags.has(android.app.Notification.FLAG_GROUP_SUMMARY)) return null
+        if (n.flags.has(android.app.Notification.FLAG_GROUP_SUMMARY)) return null
         if (sbn.packageName == packageName) {
             if (sbn.tag != Own.TAG_COPY && sbn.tag != Restore.TAG) return null
             val ex = n.extras
-            if (ex.getBoolean(Own.EXTRA_PRIVATE)) return null
+            val pkg = ex.getString(Own.EXTRA_PKG) ?: return null
+            val title = ex.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty()
+            val text = ex.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString().orEmpty()
+            if (ex.getBoolean(Own.EXTRA_PRIVATE) || isPrivate(pkg, norm(title + "\n" + text))) return null
             return Restore.Entry(
-                id = sbn.id,
-                pkg = ex.getString(Own.EXTRA_PKG) ?: return null,
-                title = ex.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty(),
-                text = ex.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString().orEmpty(),
+                id = if (snoozed) snoozedId(sbn.id.toString()) else sbn.id,
+                pkg = pkg,
+                title = title,
+                text = text,
                 time = n.`when`,
                 due = if (snoozed) snoozedOwn.getLong(sbn.id.toString(), 0) else 0,
                 sticky = ex.getString(Own.EXTRA_KIND) == ActionType.STICKY.name,
             )
         }
-        if (!sbn.isClearable) return null
+        // Players, progress bars and notifications that remove themselves soon make no sense later.
+        // (Android itself gives every notification a time limit of 3 days; those do count.)
+        if (!sbn.isClearable || n.timeoutAfter in 1 until 3 * 86_400_000L || n.category == android.app.Notification.CATEGORY_TRANSPORT || n.category == android.app.Notification.CATEGORY_PROGRESS) return null
         val info = Engine.info(this, sbn, NotificationManager.IMPORTANCE_DEFAULT)
         if (info.title.isBlank() && info.text.isBlank() || isPrivate(info)) return null
         val due = if (snoozed) Batches.due(this, sbn.key) else 0
         return Restore.Entry(Own.idFor(sbn.key), info.pkg, info.title.take(300), info.text.take(1000), sbn.postTime, due, sticky = false)
     }
 
-    /** May its text not be saved for after a restart? Stricter than History: a rule's conditions don't matter. */
-    private fun isPrivate(info: NotifInfo): Boolean = Store.rules().any {
+    /**
+     * May its text not be saved later on (for after a restart, or when it's handled again)?
+     * Stricter than on arrival: a "Remove from history" rule's conditions don't matter.
+     */
+    private fun isPrivate(pkg: String, haystack: String): Boolean = Store.rules().any {
         it.enabled && it.action.type == ActionType.REMOVE_HISTORY &&
-            (it.apps.isEmpty() || info.pkg in it.apps) && it.filter?.matches(info.haystack) != false
+            (it.apps.isEmpty() || pkg in it.apps) && it.filter?.matches(haystack) != false
     }
 
-    /** Ids (as Hush's copies use them) of everything that is showing or snoozed now. */
+    private fun isPrivate(info: NotifInfo): Boolean = isPrivate(info.pkg, info.haystack)
+
+    /**
+     * Is Hush's copy of this notification snoozed? Then a new message must stay as it is: a second
+     * copy would disappear into the snoozed one until that comes back.
+     */
+    private fun copySnoozed(key: String): Boolean =
+        snoozedOwn.getLong(Own.idFor(key).toString(), 0) > System.currentTimeMillis()
+
+    /** A snoozed copy's own id for after a restart: a newer message in that chat can be showing next to it. */
+    private fun snoozedId(id: String): Int = Own.idFor("snoozed:$id")
+
+    /**
+     * Ids (as Hush's copies use them) of everything that is showing or snoozed now. Not Hush's own snoozed
+     * copies: after an update Android still lists them, but no longer brings them back.
+     */
     private fun idsHere(): Set<Int> =
-        (runCatching { activeNotifications }.getOrNull().orEmpty().toList() + runCatching { snoozedNotifications }.getOrNull().orEmpty().toList())
+        (runCatching { activeNotifications }.getOrNull().orEmpty().toList() +
+            runCatching { snoozedNotifications }.getOrNull().orEmpty().filter { it.packageName != packageName })
             .map { if (it.packageName == packageName) it.id else Own.idFor(it.key) }.toSet()
 
     /** A minute after a restart: puts back what was showing, and plans what was batched or snoozed. */
     private fun restoreShowing() {
-        val (back, later) = Restore.plan(Restore.showing(this), idsHere(), System.currentTimeMillis())
+        val here = idsHere()
+        // Batched or snoozed ones go through the waiting list, so they come back with a sound, also when they're overdue.
+        val (later, back) = Restore.showing(this).filter { it.id !in here }.partition { it.due > 0 }
         val post = back.filter { Apps.installed(this, it.pkg) }
         post.forEach { Restore.post(this, it) }
         Restore.setWaiting(this, (Restore.waiting(this) + later).distinctBy { it.id })
-        HushLog.add("After the restart: ${post.size} put back, ${later.size} waiting")
+        HushLog.add("After a restart or update: ${post.size} put back, ${later.size} waiting")
         restoring = false
         deliverRestored()
         queueSave()
@@ -225,10 +257,14 @@ class HushListener : NotificationListenerService() {
         val now = System.currentTimeMillis()
         val (due, later) = Restore.plan(waiting, idsHere(), now)
         for (e in due) {
-            snoozedOwn.edit().remove(e.id.toString()).apply()
+            // Forget the snooze time (0.7.0 saved the copy's id itself), or it would sound twice.
+            val ed = snoozedOwn.edit()
+            snoozedOwn.all.keys.filter { it == e.id.toString() || snoozedId(it) == e.id }.forEach { ed.remove(it) }
+            ed.apply()
             Restore.post(this, e)
         }
         Restore.setWaiting(this, later)
+        Batches.forget(this, due.map { it.id }.toSet())
         if (due.isNotEmpty()) HushLog.add("Back after the restart: ${due.size}, sound: " + Alerter.play(this, Alerter.default(), checkDnd = true))
     }
 
@@ -250,6 +286,7 @@ class HushListener : NotificationListenerService() {
             else NotificationManager.IMPORTANCE_DEFAULT
             if (importance < Store.minImportance) continue
             val info = Engine.info(this, sbn, importance)
+            if (r.action.type == ActionType.SNOOZE_BUTTON && copySnoozed(sbn.key)) continue
             if (Engine.matches(r, info, env)) out += sbn to info
         }
         return out
@@ -269,7 +306,7 @@ class HushListener : NotificationListenerService() {
                 ActionType.BATCH, ActionType.BATCH_EVERY -> {
                     val due = if (a.type == ActionType.BATCH) Engine.nextBatch(env.now, a.times) else Engine.nextEvery(env.now, a.hours)
                     snoozeNotification(sbn.key, due - env.now)
-                    Batches.add(this, Batches.Entry(sbn.key, info.pkg, info.app, info.title, due))
+                    Batches.add(this, Batches.Entry(sbn.key, info.pkg, info.app, due))
                     "BATCH:$due"
                 }
                 ActionType.SECRET, ActionType.STICKY, ActionType.SNOOZE_BUTTON -> {
@@ -280,7 +317,7 @@ class HushListener : NotificationListenerService() {
                 else -> continue
             }
             n++
-            record(info.copy(time = env.now), listOf(r.id), "NOW,$result", force = true)
+            record(info.copy(time = env.now), listOf(r.id), "NOW,$result", force = true, later = true)
         }
         HushLog.add("${r.name.ifBlank { a.type.name }} run on what's showing: $n handled")
         if (n > 0) Suggest.used(this, listOf(r.id))
@@ -377,11 +414,11 @@ class HushListener : NotificationListenerService() {
             ActionType.BATCH, ActionType.BATCH_EVERY -> {
                 val due = if (a.type == ActionType.BATCH) Engine.nextBatch(env.now, a.times) else Engine.nextEvery(env.now, a.hours)
                 snoozeNotification(sbn.key, due - env.now)
-                Batches.add(this, Batches.Entry(sbn.key, info.pkg, info.app, info.title, due))
+                Batches.add(this, Batches.Entry(sbn.key, info.pkg, info.app, due))
                 gone = true
                 "BATCH:$due"
             }
-            ActionType.SNOOZE_BUTTON -> if (info.clearable) {
+            ActionType.SNOOZE_BUTTON -> if (copySnoozed(sbn.key)) "" else if (info.clearable) {
                 Own.post(this, sbn, info, a, isPrivate(info))
                 cancelNotification(sbn.key); gone = true; "SNOOZE_BUTTON"
             } else "FIXED"
@@ -397,8 +434,8 @@ class HushListener : NotificationListenerService() {
             }
             else -> ""
         }
-        HushLog.add("${logName(info, force = true)} showing ${r.ageMinutes()} min → ${r.name.ifBlank { a.type.name }} [$result]")
-        record(info.copy(time = env.now), listOf(r.id), "AGED:${r.ageMinutes()},$result", force = true)
+        HushLog.add("${logName(info, force = true, later = true)} showing ${r.ageMinutes()} min → ${r.name.ifBlank { a.type.name }} [$result]")
+        record(info.copy(time = env.now), listOf(r.id), "AGED:${r.ageMinutes()},$result", force = true, later = true)
         return gone
     }
 
@@ -455,8 +492,8 @@ class HushListener : NotificationListenerService() {
         if (Batches.release(this, sbn.key, now)) {
             val played = if (would) Alerter.play(this, base) else "-"
             decisions[sbn.key] = Decision(info.hash, false, base)
-            HushLog.add("${logName(info, force = false)} back from batch, sound: $played")
-            record(info, emptyList(), "DELIVERED", force = false)
+            HushLog.add("${logName(info, force = false, later = true)} back from batch, sound: $played")
+            record(info, emptyList(), "DELIVERED", force = false, later = true)
             return
         }
 
@@ -501,7 +538,9 @@ class HushListener : NotificationListenerService() {
                 ActionType.CUSTOM_ALERT -> if (!customSet) {
                     profile = Alerter.custom(a, base); customSet = true; used += r; outcome += "CUSTOM"
                 }
-                ActionType.SPEAK, ActionType.REMIND, ActionType.REMOVE_HISTORY -> { extras += r; used += r }
+                // Counted as used only when they really start, below.
+                ActionType.SPEAK, ActionType.REMIND -> extras += r
+                ActionType.REMOVE_HISTORY -> used += r
                 // Without a code there's nothing to do, so the rules below still get their turn.
                 ActionType.COPY_CODE -> if (replace == null && Engine.findCode(info.raw) != null) replace = r
                 else -> if (a.type.ready && replace == null) replace = r
@@ -513,8 +552,10 @@ class HushListener : NotificationListenerService() {
         val rep = replace
         if (rep != null) {
             val a = rep.action
-            if (rep !in used) used += rep
+            val leave = a.type == ActionType.SNOOZE_BUTTON && copySnoozed(sbn.key)
+            if (!leave && rep !in used) used += rep
             when {
+                leave -> {}
                 cooldownDismiss || a.type == ActionType.DISMISS -> {
                     if (info.clearable) {
                         cancelNotification(sbn.key)
@@ -525,7 +566,7 @@ class HushListener : NotificationListenerService() {
                 a.type == ActionType.BATCH || a.type == ActionType.BATCH_EVERY -> {
                     val due = if (a.type == ActionType.BATCH) Engine.nextBatch(env.now, a.times) else Engine.nextEvery(env.now, a.hours)
                     snoozeNotification(sbn.key, due - env.now)
-                    Batches.add(this, Batches.Entry(sbn.key, info.pkg, info.app, info.title, due))
+                    Batches.add(this, Batches.Entry(sbn.key, info.pkg, info.app, due))
                     outcome += "BATCH:$due"
                     silent = true
                 }
@@ -554,11 +595,13 @@ class HushListener : NotificationListenerService() {
             val a = r.action
             when (a.type) {
                 ActionType.SPEAK -> if (!silent) {
-                    if (speak(info, env, secret = rep?.action?.type == ActionType.SECRET)) outcome += "SPEAK"
+                    if (speak(info, env, secret = rep?.action?.type == ActionType.SECRET)) {
+                        outcome += "SPEAK"; used += r
+                    }
                 }
                 ActionType.REMIND -> if (!silent) {
                     Reminders.start(this, watch, a.minutes, a.repeats, profile)
-                    outcome += "REMIND"
+                    outcome += "REMIND"; used += r
                 }
                 else -> {}
             }
@@ -585,16 +628,20 @@ class HushListener : NotificationListenerService() {
         record(info, used.map { it.id }, outcome.joinToString(","), force = used.isNotEmpty())
     }
 
-    private fun record(info: NotifInfo, ruleIds: List<String>, outcome: String, force: Boolean) {
-        if (!keeps(info, force)) return
+    private fun record(info: NotifInfo, ruleIds: List<String>, outcome: String, force: Boolean, later: Boolean = false) {
+        if (!keeps(info, force, later)) return
         val env = Engine.env(this, currentInterruptionFilter)
         fun n(b: Boolean) = if (b) 1 else 0
         val state = listOf(n(env.screenOn), n(env.inCall), n(env.dnd), env.ringer, info.importance).joinToString(",")
         History.add(this, History.Entry(time = info.time, pkg = info.pkg, app = info.app, title = info.title, body = info.text, rules = ruleIds, outcome = outcome, raw = info.raw, state = state))
     }
 
-    /** May Hush save this one? Not when the History setting or a "Remove from history" rule says no. */
-    private fun keeps(info: NotifInfo, force: Boolean): Boolean {
+    /**
+     * May Hush save this one? Not when the History setting or a "Remove from history" rule says no.
+     * later: it arrived earlier, when that rule's conditions may have been different.
+     */
+    private fun keeps(info: NotifInfo, force: Boolean, later: Boolean = false): Boolean {
+        if (later && isPrivate(info)) return false
         val mode = Store.historyMode
         if (mode == "off" || (mode == "matched" && !force)) return false
         if (info.importance < Store.minImportance) return true
@@ -603,8 +650,8 @@ class HushListener : NotificationListenerService() {
     }
 
     /** The app for the log, with the title only when History may keep it too. */
-    private fun logName(info: NotifInfo, force: Boolean): String =
-        if (keeps(info, force)) "${info.app} «${info.title.take(40)}»" else info.app
+    private fun logName(info: NotifInfo, force: Boolean, later: Boolean = false): String =
+        if (keeps(info, force, later)) "${info.app} «${info.title.take(40)}»" else info.app
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
         active.remove(sbn.key)
@@ -620,6 +667,8 @@ class HushListener : NotificationListenerService() {
             }
         } else {
             Reminders.stop(this, sbn.key)
+            // Swiped or opened just after an update of Hush: then it shouldn't come back as a copy.
+            if (restoring) Restore.drop(this, Own.idFor(sbn.key))
             // How it ended, for rule suggestions: tapped, or swiped away without opening.
             if (Store.suggestions && sbn.isClearable) when (reason) {
                 REASON_CLICK -> History.count(this, sbn.packageName, History.OPENED)

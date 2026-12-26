@@ -99,6 +99,7 @@ object Updater {
      */
     fun backgroundCheck(ctx: Context) {
         val app = ctx.applicationContext
+        History.prune(app) // twice a day, also when nothing new is being saved
         val rel = try {
             fetchLatest()
         } catch (e: Exception) {

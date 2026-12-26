@@ -270,6 +270,18 @@ data class Action(
     }
 }
 
+/**
+ * What offers usually say, in English and Dutch. A word also matches inside a longer one, so these are
+ * left out on purpose: "sale" (Jerusalem), "deal" (iDEAL), "actiecode" (transactiecode), "promo" (promotie),
+ * "shop nu" (workshop nummer). "Free delivery" isn't here either: order confirmations say that too.
+ */
+val PROMO_WORDS = listOf(
+    "korting", "aanbieding", "uitverkoop", "halve prijs", "1+1 gratis", "deal van de dag",
+    "discount", "% off", "half price", "half-price", "promo code", "promocode", "special offer", "exclusive offer",
+    "limited time offer", "limited-time offer", "flash sale", "summer sale", "winter sale", "season sale",
+    "black friday", "cyber monday",
+)
+
 /** "When I get a notification from [apps] that [filter] [+ conditions] then [action]". */
 data class Rule(
     val id: String = UUID.randomUUID().toString(),

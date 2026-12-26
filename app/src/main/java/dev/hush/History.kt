@@ -92,10 +92,21 @@ object History {
                     put("rules", e.rules.joinToString(",")); put("outcome", e.outcome)
                     put("raw", e.raw.take(2000)); put("state", e.state)
                 })
-                if (added++ % 200 == 0) db.delete("n", "time < ?", arrayOf((System.currentTimeMillis() - KEEP_MS).toString()))
+                if (added++ % 200 == 0) prune(db)
             }
             main.post { version.intValue++ }
         }
+    }
+
+    private fun prune(db: SQLiteDatabase) {
+        val old = arrayOf((System.currentTimeMillis() - KEEP_MS).toString())
+        db.delete("n", "time < ?", old)
+        db.delete("u", "time < ?", old)
+    }
+
+    /** Deletes what's older than 14 days, also while nothing new is being saved. */
+    fun prune(ctx: Context) {
+        io.execute { runCatching { prune(db(ctx)) } }
     }
 
     /** Entries since a time, newest first. Call off the main thread. */
@@ -139,7 +150,7 @@ object History {
             runCatching {
                 val db = db(ctx)
                 db.insert("u", null, ContentValues().apply { put("time", now); put("pkg", pkg); put("kind", kind) })
-                if (added++ % 200 == 0) db.delete("u", "time < ?", arrayOf((now - KEEP_MS).toString()))
+                if (added++ % 200 == 0) prune(db)
             }
         }
     }

@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Calendar
+import java.util.TimeZone
 
 class RulesTest {
     @Test
@@ -32,6 +34,15 @@ class RulesTest {
     }
 
     @Test
+    fun promotionWordsCatchOffersNotDailyMessages() {
+        val f = Filter(words = PROMO_WORDS)
+        listOf("Laatste dag: 20% KORTING op alles", "Nieuwe aanbiedingen voor jou", "Up to 50% off shoes", "Black\u00a0Friday is here")
+            .forEach { assertTrue(it, f.matches(norm(it))) }
+        listOf("Betaling met iDEAL gelukt", "Je transactie van € 12,50", "Je transactiecode is 482913", "Workshop nummer 4", "Batterij 50%", "Flight to Jerusalem at 9:40", "Gefeliciteerd met je promotie!", "Your package arrives today")
+            .forEach { assertFalse(it, f.matches(norm(it))) }
+    }
+
+    @Test
     fun ruleTestSaysWhatStoppedIt() {
         val rule = Rule(
             apps = listOf("shop"),
@@ -48,6 +59,21 @@ class RulesTest {
         assertEquals(listOf(Engine.Part.IMPORTANCE to true), parts(e, min = 4))
         // From before 0.7.0: the screen wasn't saved, so it can't be checked.
         assertEquals(listOf(Engine.Part.CONDITION to false), parts(e.copy(state = "")))
+        // "Showing for" rules check their other conditions later, so arrival says nothing about them.
+        val aged = rule.copy(conditions = rule.conditions + Condition(type = CondType.AGE))
+        assertEquals(listOf(false), Engine.misses(aged, e.copy(state = "0,0,0,2,3"), 0).map { it.known })
+    }
+
+    @Test
+    fun setTimeIsByTheClockWhenSummerTimeStarts() {
+        val zone = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Europe/Amsterdam"))
+            fun at(hour: Int) = Calendar.getInstance().apply { clear(); set(2027, Calendar.MARCH, 28, hour, 0) }.timeInMillis
+            assertEquals(at(18), Engine.nextBatch(at(9), listOf(18 * 60)))
+        } finally {
+            TimeZone.setDefault(zone)
+        }
     }
 
     @Test
